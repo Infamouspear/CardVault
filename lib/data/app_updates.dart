@@ -92,6 +92,8 @@ class AppUpdates extends ChangeNotifier {
   final Future<void> Function(File, AppRelease)? installer;
   final Future<void> Function()? closeVault;
   final String? databasePath;
+  final String? executablePath;
+  final int? applicationPid;
   AppUpdates({
     required this.support,
     required this.platform,
@@ -101,6 +103,8 @@ class AppUpdates extends ChangeNotifier {
     this.installer,
     this.closeVault,
     this.databasePath,
+    this.executablePath,
+    this.applicationPid,
     HttpClient Function()? clientFactory,
   }) : clientFactory = clientFactory ?? HttpClient.new;
   static Future<AppUpdates> create(
@@ -365,37 +369,8 @@ class AppUpdates extends ChangeNotifier {
         if (beforeExit == null) {
           throw StateError('Safe shutdown is unavailable.');
         }
-        // Recovery snapshot must succeed before a separate installer is launched.
-        final databaseBackup = await beforeExit!();
+        final plan = await stageWindowsInstall(file, release);
         final helper = File(p.join(cache.path, 'windows-update.ps1'));
-        await helper.writeAsString(
-          await rootBundle.loadString('assets/updater/windows-update.ps1'),
-          flush: true,
-        );
-        final executable = File(Platform.resolvedExecutable).absolute.path;
-        final plan = File(p.join(cache.path, 'install-plan.json'));
-        await plan.writeAsString(
-          jsonEncode({
-            'pid': pid,
-            'installer': file.absolute.path,
-            'sha256': release.asset.digest,
-            'database': databasePath,
-            'databaseBackup': databaseBackup?.path,
-            'installDir': p.dirname(executable),
-            'dataDir': support.absolute.path,
-            'version': release.version.toString(),
-            'backupDir': p.join(
-              cache.path,
-              'rollback-${DateTime.now().microsecondsSinceEpoch}',
-            ),
-            'result': p.join(cache.path, 'result.json'),
-            'ack': p.join(
-              cache.path,
-              'ack-${DateTime.now().microsecondsSinceEpoch}.json',
-            ),
-          }),
-          flush: true,
-        );
         await Process.start('powershell.exe', [
           '-NoProfile',
           '-NonInteractive',
@@ -417,6 +392,55 @@ class AppUpdates extends ChangeNotifier {
       installing = false;
       changed();
     }
+  }
+
+  /// Stages the production handoff without terminating the caller. The test
+  /// launcher supplies an isolated executable; ordinary installs use this app.
+  Future<File> stageWindowsInstall(File file, AppRelease release) async {
+    if (beforeExit == null || databasePath == null) {
+      throw StateError('Safe vault recovery is unavailable.');
+    }
+    if (await file.length() != release.asset.size ||
+        (await sha256.bind(file.openRead()).first).toString() !=
+            release.asset.digest) {
+      throw const FormatException('Installer verification failed.');
+    }
+    // Recovery snapshot must succeed before a separate installer is launched.
+    final databaseBackup = await beforeExit!();
+    if (databaseBackup == null || !await databaseBackup.exists())
+      throw StateError('Recovery snapshot was not saved.');
+    final helper = File(p.join(cache.path, 'windows-update.ps1'));
+    await helper.writeAsString(
+      await rootBundle.loadString('assets/updater/windows-update.ps1'),
+      flush: true,
+    );
+    final executable = File(executablePath ?? Platform.resolvedExecutable)
+        .absolute
+        .path;
+    final plan = File(p.join(cache.path, 'install-plan.json'));
+    await plan.writeAsString(
+      jsonEncode({
+        'pid': applicationPid ?? pid,
+        'installer': file.absolute.path,
+        'sha256': release.asset.digest,
+        'database': databasePath,
+        'databaseBackup': databaseBackup.path,
+        'installDir': p.dirname(executable),
+        'dataDir': support.absolute.path,
+        'version': release.version.toString(),
+        'backupDir': p.join(
+          cache.path,
+          'rollback-${DateTime.now().microsecondsSinceEpoch}',
+        ),
+        'result': p.join(cache.path, 'result.json'),
+        'ack': p.join(
+          cache.path,
+          'ack-${DateTime.now().microsecondsSinceEpoch}.json',
+        ),
+      }),
+      flush: true,
+    );
+    return plan;
   }
 
   @override

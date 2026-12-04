@@ -22,10 +22,10 @@ try {
     if ((Get-FileHash -LiteralPath $job.installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $job.sha256) { throw 'Installer checksum changed.' }
     $sha=[Security.Cryptography.SHA256]::Create()
     $mutexName='Local\CardVaultUpdate-'+([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($data.ToLowerInvariant())))).Replace('-','')
-    $updateMutex=New-Object Threading.Mutex($false,$mutexName)
+    $updateMutex=New-Object -TypeName System.Threading.Mutex -ArgumentList @($false,$mutexName)
     if(!$updateMutex.WaitOne(0)){throw 'Another CardVault update is already running.'}
     $parent = Get-Process -Id $job.pid -ErrorAction SilentlyContinue
-    if ($parent) { Wait-Process -Id $job.pid -Timeout 120 -ErrorAction Stop }
+    if ($parent) { try { Wait-Process -Id $job.pid -Timeout 120 -ErrorAction Stop } catch { if(Get-Process -Id $job.pid -ErrorAction SilentlyContinue){throw} } }
     New-Item -ItemType Directory -Path $backup -ErrorAction Stop | Out-Null
     Get-ChildItem -LiteralPath $target -Force | Copy-Item -Destination $backup -Recurse -Force
     $changed = $true

@@ -1,0 +1,100 @@
+name: Build and publish CardVault
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          $version=([regex]::Match((Get-Content pubspec.yaml -Raw),'(?m)^version:\s*(\d+\.\d+\.\d+)\+')).Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and pubspec version differ.' }
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build windows --release
+      - name: Package per-user installer and app-local C++ runtime
+        shell: pwsh
+        run: ./tools/package-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/*.exe
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - name: Restore compatible signing credentials
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          python3 - <<'PY'
+          import base64, os
+          from pathlib import Path
+          required=['KEYSTORE','STORE_PASSWORD','KEY_PASSWORD','KEY_ALIAS']
+          if not all(os.environ.get(x) for x in required): raise SystemExit('Compatible Android signing secrets are required.')
+          path=Path(os.environ['RUNNER_TEMP'])/'cardvault-signing.keystore'
+          path.write_bytes(base64.b64decode(os.environ['KEYSTORE'],validate=True))
+          def prop(v): return v.replace('\\','\\\\').replace('\n','\\n').replace('\r','\\r')
+          Path('android/key.properties').write_text('\n'.join(['storeFile='+str(path),'storePassword='+prop(os.environ['STORE_PASSWORD']),'keyAlias='+prop(os.environ['KEY_ALIAS']),'keyPassword='+prop(os.environ['KEY_PASSWORD'])]))
+          PY
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --release
+      - name: Verify package, version and signing certificate
+        env:
+          EXPECTED_CERT: ${{ secrets.ANDROID_CERT_SHA256 }}
+        run: python3 tools/verify-android.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-android
+          path: dist/*.apk
+          if-no-files-found: error
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/cardvault-signing.keystore" android/key.properties
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create checksums
+        working-directory: dist
+        run: sha256sum *.exe *.apk > SHA256SUMS.txt
+      - name: Publish complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "CardVault $GITHUB_REF_NAME" --notes-file "releases/$GITHUB_REF_NAME.md" --verify-tag

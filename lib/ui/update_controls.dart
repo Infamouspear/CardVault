@@ -59,6 +59,13 @@ class UpdateControls extends StatelessWidget {
               style: const TextStyle(color: VaultColors.muted),
             ),
           ),
+          if (updates.lastInstallResult != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Last installation: ${updates.lastInstallResult}',
+              style: const TextStyle(color: VaultColors.muted),
+            ),
+          ],
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Automatically check for updates'),

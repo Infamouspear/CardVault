@@ -19,7 +19,9 @@ try {
         !(Inside $backup $data) -or !(Inside $ack $data) -or !(Test-Path -LiteralPath $exe)) { throw 'Unsafe installation or recovery path.' }
     if ((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Installation junctions are not supported.' }
     if (@(Get-ChildItem -LiteralPath $target -Recurse -Force | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count -gt 0) { throw 'Installation contains a link. No files were replaced.' }
-    if ((Get-FileHash -LiteralPath $job.installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $job.sha256) { throw 'Installer checksum changed.' }
+    $stream=[IO.File]::OpenRead($job.installer)
+    try { $algorithm=[Security.Cryptography.SHA256]::Create();$actual=([BitConverter]::ToString($algorithm.ComputeHash($stream))).Replace('-','').ToLowerInvariant() } finally { $stream.Dispose() }
+    if ($actual -ne $job.sha256) { throw 'Installer checksum changed.' }
     $sha=[Security.Cryptography.SHA256]::Create()
     $mutexName='Local\CardVaultUpdate-'+([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($data.ToLowerInvariant())))).Replace('-','')
     $updateMutex=New-Object -TypeName System.Threading.Mutex -ArgumentList @($false,$mutexName)
@@ -64,7 +66,10 @@ try {
             Write-Result ('Update failed; previous app and database restored. '+$reason) $false
             Start-Process -FilePath $exe -ArgumentList ('--vault-path="'+$job.database+'"') -WorkingDirectory $target -WindowStyle Normal | Out-Null
         } catch { Write-Result ('Update recovery needs attention. Backups remain at '+$backup+'. '+$_.Exception.Message) $false }
-    } else { Write-Result ('Update cancelled before installation. '+$reason) $false }
+    } else {
+        Write-Result ('Update cancelled before installation. '+$reason) $false
+        if(Test-Path -LiteralPath $exe){Start-Process -FilePath $exe -ArgumentList ('--vault-path="'+$job.database+'"') -WorkingDirectory $target -WindowStyle Normal | Out-Null}
+    }
 }
 
 finally { if($updateMutex){try{$updateMutex.ReleaseMutex()}catch{};$updateMutex.Dispose()} }

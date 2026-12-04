@@ -32,7 +32,19 @@ Future<File?> backupBeforeMigration(
     );
     await snapshot.transaction((tx) async {
       for (final table in objects.where((o) => o['type'] == 'table')) {
-        await tx.execute(table['sql'] as String);
+        final exists = await tx.rawQuery(
+          'SELECT name FROM sqlite_master WHERE type = ? AND name = ?',
+          ['table', table['name']],
+        );
+        if (exists.isEmpty) {
+          await tx.execute(table['sql'] as String);
+        } else if (table['name'] == 'android_metadata') {
+          // Android creates this locale table when opening a SQLite file.
+          // Copy the source locale rather than trying to create it twice.
+          await tx.delete('android_metadata');
+        } else {
+          throw StateError('Unexpected table in a new recovery database.');
+        }
         final rows = await source.rawQuery(
           'SELECT * FROM ${_quoted(table['name'] as String)}',
         );

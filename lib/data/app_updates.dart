@@ -131,6 +131,7 @@ class AppUpdates extends ChangeNotifier {
 
   bool automatic = true, busy = false, installing = false, cancelled = false;
   String status = 'Not checked yet.';
+  String? lastInstallResult;
   AppRelease? latest;
   File? downloaded;
   double progress = 0;
@@ -158,6 +159,7 @@ class AppUpdates extends ChangeNotifier {
       try {
         final r = jsonDecode(await result.readAsString()) as Map;
         status = r['message'] as String;
+        lastInstallResult = status;
       } catch (_) {}
     }
     changed();
@@ -357,6 +359,8 @@ class AppUpdates extends ChangeNotifier {
         return;
       }
       if (platform == 'android') {
+        status = 'Saving recovery copy…';
+        changed();
         await beforeExit?.call();
         final outcome = await _androidChannel.invokeMethod<String>(
           'installApk',
@@ -387,7 +391,11 @@ class AppUpdates extends ChangeNotifier {
         exit(0);
       }
     } catch (e) {
-      status = e is FormatException ? e.message : 'Could not start installation. Your existing app and collection have not been removed.';
+      status = e is PlatformException
+          ? 'Android could not start installation: ${e.message ?? e.code}'
+          : e is FormatException
+          ? e.message
+          : 'Could not prepare installation or its recovery copy. Your existing app and collection have not been removed.';
     } finally {
       installing = false;
       changed();

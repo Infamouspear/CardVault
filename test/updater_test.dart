@@ -8,6 +8,7 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:cardvault/data/app_updates.dart';
 import 'package:cardvault/data/vault_database.dart';
+import 'package:cardvault/data/migration_backup.dart';
 
 Map<String, dynamic> release(
   List<int> bytes, {
@@ -55,6 +56,22 @@ class RoutedClient implements HttpClient {
 
   @override
   void close({bool force = false}) => client.close(force: force);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class AndroidMetadataFactory implements DatabaseFactory {
+  @override
+  Future<Database> openDatabase(
+    String path, {
+    OpenDatabaseOptions? options,
+  }) async {
+    final db = await databaseFactoryFfi.openDatabase(path, options: options);
+    await db.execute('CREATE TABLE android_metadata(locale TEXT)');
+    await db.insert('android_metadata', {'locale': 'fresh_destination'});
+    return db;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -271,6 +288,98 @@ void main() {
         );
         await copy.close();
       } finally {
+        await dir.delete(recursive: true);
+      }
+    },
+  );
+  test('Android automatic locale metadata survives recovery snapshots without duplicate-table failure', () async {
+    sqfliteFfiInit();
+    final dir = await Directory.systemTemp.createTemp('android-locale-backup');
+    final db = await VaultDatabase.open(
+      path: '${dir.path}/vault.sqlite',
+      factory: databaseFactoryFfi,
+    );
+    try {
+      await db.database.execute('CREATE TABLE android_metadata(locale TEXT)');
+      await db.database.insert('android_metadata', {'locale': 'en_US'});
+      final saved = await db.database.transaction(
+        (tx) => backupBeforeMigration(
+          tx,
+          AndroidMetadataFactory(),
+          db.database.path,
+          4,
+          4,
+        ),
+      );
+      final copy = await databaseFactoryFfi.openDatabase(
+        saved!.path,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      expect((await copy.query('android_metadata')).single['locale'], 'en_US');
+      expect(
+        (await copy.rawQuery('PRAGMA integrity_check')).single.values.single,
+        'ok',
+      );
+      await copy.close();
+    } finally {
+      await db.close();
+      await dir.delete(recursive: true);
+    }
+  });
+  test('a failed pre-migration backup leaves the original schema and settings intact', () async {
+    sqfliteFfiInit();
+    final dir = await Directory.systemTemp.createTemp(
+      'blocked-migration-backup',
+    );
+    try {
+      final path = '${dir.path}/vault.sqlite';
+      final old = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 3,
+          onCreate: (db, _) => VaultDatabase.migrate(db, 0, 3),
+        ),
+      );
+      await old.execute('UPDATE set_catalog_state SET auto_updates=0');
+      await old.close();
+      await File('${dir.path}/backups').writeAsString('Not a directory');
+      await expectLater(
+        VaultDatabase.open(path: path, factory: databaseFactoryFfi),
+        throwsA(anything),
+      );
+      final untouched = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+      );
+      expect(await untouched.getVersion(), 3);
+      expect(
+        (await untouched.query('set_catalog_state')).single['auto_updates'],
+        0,
+      );
+      await untouched.close();
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
+  test(
+    'installation recovery result remains visible after later update checks',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('update-last-result');
+      final u = AppUpdates(
+        support: dir,
+        platform: 'unsupported',
+        installed: Version.parse('0.1.5'),
+        installedBuild: '9',
+      );
+      try {
+        await Directory('${dir.path}/updates').create();
+        await File('${dir.path}/updates/result.json')
+            .writeAsString(jsonEncode({'message': 'Previous app restored.'}));
+        await u.initialize(network: false);
+        await u.check();
+        expect(u.lastInstallResult, 'Previous app restored.');
+      } finally {
+        u.dispose();
         await dir.delete(recursive: true);
       }
     },

@@ -407,8 +407,9 @@ class AppUpdates extends ChangeNotifier {
     }
     // Recovery snapshot must succeed before a separate installer is launched.
     final databaseBackup = await beforeExit!();
-    if (databaseBackup == null || !await databaseBackup.exists())
+    if (databaseBackup == null || !await databaseBackup.exists()) {
       throw StateError('Recovery snapshot was not saved.');
+    }
     final helper = File(p.join(cache.path, 'windows-update.ps1'));
     await helper.writeAsString(
       await rootBundle.loadString('assets/updater/windows-update.ps1'),

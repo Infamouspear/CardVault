@@ -41,11 +41,19 @@ class BoosterRepository {
   }
 
   Future<void> delete(String id) async {
-    final changed = await vault.database.delete(
-      'booster_entries',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    if (changed != 1) throw StateError('This opening no longer exists.');
+    await vault.database.transaction((tx) async {
+      await tx.update(
+        'card_ownership',
+        {'opening_id': null},
+        where: 'opening_id = ? AND variant_id IN (SELECT v.id FROM card_variants v JOIN card_printings p ON p.id=v.printing_id WHERE p.game=?)',
+        whereArgs: [id, 'mtg'],
+      );
+      final changed = await tx.delete(
+        'booster_entries',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (changed != 1) throw StateError('This opening no longer exists.');
+    });
   }
 }

@@ -40,7 +40,7 @@ class _BackupControlsState extends State<BackupControls> {
       if (path != null && mounted) {
         notify(
           context,
-          'Backup saved. Includes basic lands, tokens and set metadata.',
+          'Backup saved. Includes collection identities, variants, quantities, checklists, booster history and purchases.',
         );
       }
     } catch (_) {
@@ -71,7 +71,7 @@ class _BackupControlsState extends State<BackupControls> {
       if (selection == null || !mounted) return;
       final file = selection.files.single;
       if (file.size > VaultBackup.maxBytes) {
-        throw const FormatException('Backup exceeds 50 MB.');
+        throw const FormatException('Backup exceeds 200 MB.');
       }
       final stream =
           file.readStream ??
@@ -82,7 +82,7 @@ class _BackupControlsState extends State<BackupControls> {
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in stream) {
         if (bytes.length + chunk.length > VaultBackup.maxBytes) {
-          throw const FormatException('Backup exceeds 50 MB.');
+          throw const FormatException('Backup exceeds 200 MB.');
         }
         bytes.add(chunk);
       }
@@ -93,7 +93,7 @@ class _BackupControlsState extends State<BackupControls> {
         builder: (context) => AlertDialog(
           title: const Text('Replace your vault from backup?'),
           content: Text(
-            'Restore ${integerText(data.entries.length)} MTG openings and ${integerText(data.gameRecords.length)} multi-TCG records? This replaces history and ownership for ALL games. A recovery backup of your current vault will be saved first. Basic lands and tokens/other are included; older backups default missing L/T counters to zero.',
+            'Restore ${integerText(data.entries.length)} MTG openings and ${integerText(data.gameRecords.length)} multi-TCG records? This replaces history and ownership for ALL games. A recovery backup of your current vault will be saved first. Individual card ownership and catalog metadata are included. Cached artwork can be downloaded again. Older backups retain their original booster and purchase records.',
           ),
           actions: [
             TextButton(

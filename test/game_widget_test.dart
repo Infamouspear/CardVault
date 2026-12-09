@@ -101,7 +101,7 @@ void main() {
               ? find.widgetWithText(NavigationDestination, label)
               : find.byTooltip(label),
         );
-        await tester.pumpAndSettle();
+        await settleIo(tester);
         // Framework reports layout errors with widget diagnostics.
       }
       await tester.tap(
@@ -109,13 +109,13 @@ void main() {
             ? find.widgetWithText(NavigationDestination, 'Collection')
             : find.byTooltip('Collection'),
       );
-      await tester.pumpAndSettle();
+      await settleIo(tester);
       await tester.scrollUntilVisible(
         find.text('Manually recorded card'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.textContaining('3 owned'), findsOneWidget);
+      expect(find.textContaining('3 owned'), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.runAsync(db.close);

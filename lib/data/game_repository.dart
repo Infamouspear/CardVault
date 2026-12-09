@@ -1,5 +1,6 @@
 import '../models/game_record.dart';
 import 'vault_database.dart';
+import 'collection_repository.dart';
 
 class GameRepository {
   final VaultDatabase vault;
@@ -31,6 +32,16 @@ class GameRepository {
       } else {
         await tx.insert('game_records', record.toRow());
       }
+      if (record.kind == 'card') {
+        await syncLegacyCard(
+          tx,
+          record,
+          preserveQuantity:
+              editing &&
+              all.singleWhere((r) => r.id == record.id).quantity ==
+                  record.quantity,
+        );
+      }
     });
   }
 
@@ -42,6 +53,19 @@ class GameRepository {
       if (all.any((r) => r.boxId == record.id || r.openingId == record.id)) {
         throw const FormatException(
           'Remove or unlink associated openings/cards before deleting this record.',
+        );
+      }
+      await tx.update(
+        'card_ownership',
+        {'opening_id': null},
+        where: 'opening_id = ? AND variant_id IN (SELECT v.id FROM card_variants v JOIN card_printings p ON p.id=v.printing_id WHERE p.game=?)',
+        whereArgs: [record.id, record.game],
+      );
+      if (record.kind == 'card') {
+        await tx.delete(
+          'card_ownership',
+          where: 'legacy_id = ?',
+          whereArgs: [record.id],
         );
       }
       await tx.delete('game_records', where: 'id = ?', whereArgs: [record.id]);

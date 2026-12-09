@@ -133,7 +133,7 @@ void main() {
       await db.close();
       db = await VaultDatabase.open(path: path, factory: databaseFactoryFfi);
       expect(await db.entryCount(), 3);
-      expect(await db.database.getVersion(), 4);
+      expect(await db.database.getVersion(), 5);
     } finally {
       await db?.close();
       await dir.delete(recursive: true);

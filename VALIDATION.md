@@ -1,3 +1,18 @@
+# V0.2.0 — Current validation
+
+- Source analysis: no issues before packaging.
+- Existing 54 tracker/updater tests pass; collection tests additionally cover v4 migration/recovery snapshots, exact identity/printing/finish ownership, safe refresh, CSV atomicity/idempotency, normalized backup/restore, legacy purchase-price edits, cross-game links, quantity correction, image caching and completion rules.
+- Responsive gallery/detail/manual-entry checks: 320 px with 150% text and 1100 px desktop. Cross-game navigation from Collection is included in parity coverage.
+- Live Scryfall: historical Lightning Bolt (LEA #161) search matches exact printing lookup; Delver of Secrets yields two face images; Alpha returns 295 complete printing/finish records; a 138,636-byte full-card image caches locally.
+- Native Windows QA: isolated schema-4 fixture migrates to schema 5, preserves exact original MTG booster and vCard purchase/box/opening/card rows, and retains opening links. Shared vCard gallery changes ownership from 4 to 5 through native +/Save controls. Read-only inspection after close confirms persistence. Real user data was not opened.
+- Missing MTG artwork is unaltered, per Scryfall policy. Neutral frame and Missing label replace the originally requested grayscale transformation.
+- Android native build/signing and packaged Windows installer are verified through the release workflow. Physical Android touchscreen and user-confirmed APK installation require device acceptance; no connected Android device was available during local checks.
+- vCard authorized automatic catalog import remains intentionally unavailable; manual/CSV records never claim verified completion.
+
+The entries below are historical milestone notes and do not describe the current catalog, schema or updater status.
+
+---
+
 # V0.1.1 focused validation checklist
 
 

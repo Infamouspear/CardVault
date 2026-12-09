@@ -166,7 +166,7 @@ void main() {
       db = await VaultDatabase.open(path: path, factory: databaseFactoryFfi);
       expect((await GameRepository(db).load()).single.quantity, 4);
       expect((await db.database.query('booster_entries')).single, before);
-      expect(await db.database.getVersion(), 4);
+      expect(await db.database.getVersion(), 5);
       await db.close();
     } finally {
       await dir.delete(recursive: true);
@@ -205,14 +205,21 @@ void main() {
       );
       expect((await repo.load()).length, 3);
       final legacy = {...json, 'schema_version': 3, 'backup_version': 2}
-        ..remove('game_records');
+        ..remove('game_records')
+        ..remove('collection');
       expect(
         VaultBackup.decode(utf8.encode(jsonEncode(legacy))).gameRecords,
         isEmpty,
       );
       expect(
         () => VaultBackup.decode(
-          utf8.encode(jsonEncode({...json}..remove('game_records'))),
+          utf8.encode(
+            jsonEncode(
+              {...json}
+                ..remove('game_records')
+                ..remove('collection'),
+            ),
+          ),
         ),
         throwsFormatException,
       );

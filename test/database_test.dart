@@ -45,7 +45,7 @@ void main() {
         );
         expect(rows.first['price_cents'], 0);
         expect(rows.last['price_cents'], isNull);
-        expect(await vault.database.getVersion(), 4);
+        expect(await vault.database.getVersion(), 5);
       } finally {
         await vault?.close();
         await dir.delete(recursive: true);

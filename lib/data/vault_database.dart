@@ -6,10 +6,11 @@ import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'migration_backup.dart';
+import 'collection_repository.dart';
 
 /// Sequential schema versions preserve booster IDs for future card relations.
 class VaultDatabase {
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
   final Database database;
   VaultDatabase._(this.database);
 
@@ -148,6 +149,9 @@ class VaultDatabase {
       await db.execute(
         'CREATE INDEX game_records_game ON game_records(game,kind)',
       );
+    }
+    if (from < 5 && to >= 5) {
+      await createCollectionSchema(db);
     }
   }
 

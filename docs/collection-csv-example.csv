@@ -1,0 +1,3 @@
+external_id,game,name,set,quantity,collector_number,edition,finish,creator,rarity,treatment,identity_key
+my-example-001,vcard,Example manual card,Rising Stars,2,001,First Edition,Holographic,Example creator,Rare,Alternate art,example-card
+my-example-002,vcard,Example manual card,Rising Stars,1,001,Unlimited,Regular,Example creator,Rare,,example-card

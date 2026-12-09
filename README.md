@@ -1,92 +1,60 @@
 # CardVault — MTG & vCard Collector
 
-An offline Flutter tracker for Windows and Android, using The Collector theme. V0.1.0 and MTG V0.1.1 are preserved. The collection tracker includes vCard logging, shared Collector interfaces and verified updates from Infamouspear/CardVault.
+CardVault 0.2.0 is an offline Flutter booster and individual-card tracker for Windows and Android, using The Collector theme. Booster totals, card ownership and purchase spending are independent.
 
-## Open the app
+## Install and open
 
-Close older CardVault windows. In the sibling `CardVault-Windows-0.1.2-parity` folder, double-click **cardvault.exe**. Keep the whole folder together. No PowerShell command, Flutter process or emulator is required.
+Download the Windows installer or signed Android APK from [Infamouspear/CardVault Releases](https://github.com/Infamouspear/CardVault/releases). Existing users can use **Settings → Updates → Check for Updates**. Windows runs independently; Flutter and an Android emulator are not required to use the installed app.
 
-Use the game selector alongside the MTG page heading to choose **vCard**. Both games use the same page selector, Windows sidebar and Android navigation. The pinned game menu in the sidebar/mobile header also switches games. Open Settings through the shared navigation for backups.
+The Windows application identity and database path are unchanged: `%APPDATA%/com.cardvault/CardVault/cardvault.sqlite`. Application files are installed separately under `%LOCALAPPDATA%/Programs/CardVault`, or the existing install directory during an update. Android retains its application ID and compatible release signing certificate. Do not uninstall the previous application to update it.
 
-The sibling `CardVault-0.1.2-parity-android-test.apk` is a development-signed Android APK, version code 6, with the same application ID and development signing as the preceding builds. Official Windows installers and compatible signed release APKs are published at https://github.com/Infamouspear/CardVault/releases. Clean-machine Windows and physical Android acceptance testing remain necessary.
+## Collection
 
-## UI parity patch
+Choose **MTG** or **vCard**, then **Collection**. Both use the same gallery and quantity controls.
 
-MTG and vCard now render through `VaultShell`: the same Collector branding, Dashboard header, visible game selector, gold Add Booster action, responsive sidebar/mobile navigation and page spacing. Existing common pages map to their counterparts when switching games; vCard Collection and Boxes map to the MTG Dashboard because MTG does not yet have those pages. Settings maps correctly in both directions.
+- **MTG:** choose **Add Card • Scryfall search**, enter a card name or a set code plus exact collector number, select a printing, choose its finish and save the quantity. Cached alternate printings can be selected in card details. Double-faced cards have a face selector.
+- **vCard:** choose **Add manual card** or **Import CSV**. Enter the printed collector number, creator, edition, finish and treatment when known. Rising Stars, Awakened Worlds, Divine Chaos, Fractured Paradox and custom/future sets are supported through manual set entry. Unknown details remain unspecified.
+- Open any card to use **+ / −**, enter an exact quantity, or remove ownership. Removing ownership keeps catalog metadata. An optional opening association applies to newly added copies, without changing aggregate pulls or spending.
+- Search cached cards and use set, edition, Owned, Missing and Duplicate filters. **Base Set** groups identities within each edition; **All Variants** shows individual printing/finish variants. Cards sort naturally by collector number, with 36 entries per page.
+- **Refresh set checklist** downloads a complete English Scryfall set snapshot. Missing cards can only appear after their metadata has been cached. Previously cached metadata and images remain usable offline.
 
-Both booster forms share `BoosterPanels`, `PullCounter`, `OpeningDateButton`, `TrackerPriceInput`, `CollectorNotes` and `BoosterSaveControls`. Details and pulls sit side by side at 850px content width and above; narrower layouts stack them. All twelve vCard classifications have the MTG minus/count/plus controls, clamped from zero to 9,999. Typed counts remain an optional keyboard shortcut; no manual typing is needed.
+### Completion and imagery
 
-Save validates and writes to SQLite, confirms success and returns to History for new inline openings. Save & Add Another stays on the same form, preserving game, set, edition, booster type, box association and independent price. It clears pull counts, gold status and notes and uses today's opening date. In-flight submissions are guarded and controls are disabled. Failed writes retain the form.
+Completion is shown only for a verified complete checklist snapshot. The denominator is the saved checklist, independent of gallery text/ownership filters. The edition filter intentionally scopes completion to that edition. Base completion counts one eligible identity per edition, owned in any eligible printing/finish. Master completion counts eligible printing/finish variants owned at least once. Promo, token/insert, box-topper and special-treatment inclusion rules are saved separately for each set. Deleted catalog variants are excluded from a refreshed denominator but their ownership is retained.
 
-Dashboard statistics use the same `StatCard` and balanced `StatGrid`. Both charts use `DistributionBar`; the vCard denominator includes only recorded opening counts, not individual ownership. Show zero-count classifications can reveal every classification. Set/date filters share `OpeningFilters`, and vCard retains search and sorting. Recent openings share `RecentOpening` through the MTG adapter and vCard configuration, including known price, gold state and classification counts. View/edit/delete remain available through the saved history.
+MTG checklist scope is explicitly English Scryfall printings with paper eligibility; it is not a claim to cover every language or historical product configuration. vCard manual/CSV records are **unverified** and never produce a completion percentage. An authorized, verified vCard catalog provider can replace the manual provider later.
 
-Schema 4, backup format 3, application identities, local IDs and purchase-box calculations are unchanged. No new storage or migration was introduced. The UI patch introduced no catalog work. The subsequent 0.1.3 updater implementation is documented below.
+[Scryfall's image guidelines](https://scryfall.com/docs/api) prohibit desaturating artwork. Missing MTG cards therefore use a gray frame and **Missing** label while retaining original full-card artwork. No copyright/artist text is obscured, no images are distorted, and double-faced images remain separate. Artist attribution and the exact Scryfall printing link are available in details. Card imagery © Wizards of the Coast and its credited artists.
 
-## vCard workflow
+Images are downloaded on demand into the local `card-images` cache; the cache is bounded to 256 MB and evicts the oldest downloaded files. Artwork is not bundled, redistributed in releases, or embedded in JSON backups. Unavailable images show a placeholder. Ownership is never dependent on the cache.
 
-1. In **Boxes**, register your actual set, edition, pack count, purchase date and optional total price. No pack count is assumed.
-2. In **Add Booster**, enter one opening. Select the same set/edition as its box to associate it. Linked packs have no second purchase price. Use **Save & Add Another** for successive packs.
-3. Select the gold-pack indicator where appropriate. Count each physical card once under the printed vCard classification; use Unclassified when uncertain.
-4. In **Collection**, add individual cards, creator, collector number, classification, edition, finish, artwork variant and quantity. Optional opening links associate pulls with their pack and inherit its cost. A separate card purchase can have its own price when no opening is linked.
-5. Record promotional toppers as individual cards with Box Topper classification. They do not consume a pack.
-6. Use a shared **Group alternate versions** label for alternate versions of the same card when names/numbers differ. Otherwise the exact set, name, creator and collector number identify the base card. Edition, finish, variant and classification distinguish versions.
-7. **History** searches, filters, sorts, views, edits and deletes saved openings, purchases and card records. To delete a linked parent, first unlink or delete its children; no ownership record is silently discarded.
+## CSV import
 
-Divine Chaos and Fractured Paradox appear first in the set list, followed by Rising Stars and Awakened Worlds. Custom/future sets are supported without changing the schema. Edition, finish and variant descriptions are entered as printed; none are invented.
+See [docs/collection-csv-example.csv](docs/collection-csv-example.csv). Required headers are `name,set,quantity`. Optional headers: `game,collector_number,edition,finish,creator,rarity,treatment,identity_key,opening_id,external_id`.
 
-## Statistics and accounting
+Use a stable, unique `external_id` for each ownership row. Reimporting that ID replaces its quantity, rather than adding copies. Without an external ID, the row's metadata and occurrence index form its stable identity; changing that metadata can create a new row. Imports are atomic: invalid quantities, malformed rows or invalid opening links reject the whole import. Quoted commas, quotes, multiline values and UTF-8 are supported. Limit: 10 MB / 10,000 rows.
 
-- Games remain separate. MTG keeps its existing dashboard, history, searchable Scryfall set metadata and C/U/R/M/L/T/F behavior.
-- vCard shows packs, purchased boxes, known spending, individual cards owned, unique base cards, distinct versions, duplicate copies, recent openings and opening classification totals.
-- A box is charged once. Its linked openings and their linked card pulls never add another charge. Standalone packs and separately purchased cards contribute their own optional prices.
-- Prices are stored in integer cents, preserving unknown versus zero. Effective box cost per pack is displayed as an average; rounding never changes purchase totals.
-- Opened/remaining pack counts come from saved associations. Over-opening or reducing a box below its already opened count is rejected transactionally.
-- Individual ownership quantities and pack classification counts are different views; they are never added together as a collection total.
-- Set/date filters apply to each record's own purchase/opening date. A box purchased outside a date range does not become spending inside that range just because one of its packs was opened then.
-- Duplicate copies mean total quantity minus distinct versions. Completion and missing cards are unavailable until a sufficiently complete verified checklist exists.
+Use the same `identity_key` to explicitly group alternate manual printings within a set. Editions and finishes stay separate. This is manual metadata, not an assertion that any official checklist is complete. CSV imports do not create purchases or booster entries.
 
-## Catalog and artwork status
+## Data preservation and backups
 
-The initial gallery browses saved ownership records offline and groups alternate versions. Metadata is visibly labeled **Manual**. There are no fabricated catalog records, artwork or completion percentages. Therefore missing cards cannot yet be displayed or grayscaled.
+Schema **5** adds normalized identity, printing, variant, ownership and checklist tables. Upgrade saves an independently readable schema-4 SQLite recovery snapshot before migration. Existing MTG booster rows and vCard purchase/box/opening/card rows remain unchanged, including prices and links. Existing explicit card quantities become manual ownership lots; old aggregate booster rarity counts never become individual physical cards.
 
-Research found official public browsing pages, but did not establish a documented public API or authorization to redistribute a complete checklist/artwork. No protected artwork or individual card database was scraped or bundled. vCard tracking works immediately with manual data.
+Catalog refreshes upsert stable identifiers and never delete owned records. A printing's identity/game/set or a variant's printing/finish cannot silently change. Existing vCard purchase records continue to account for spending; the collection holds current quantities independently. Editing a legacy purchase price does not resurrect copies removed through the gallery.
 
-Primary research sources:
+**Settings → Backup and restore** exports JSON format **4** with all games, booster entries, purchases, associations, card metadata, exact variants, ownership lots and set rules/checklists. Restore validates the complete graph before replacing data, saves a recovery backup first and uses one transaction. Supported older backups import explicit card records as manual ownership. Restoring an older backup replaces the current vault with what that backup contains. Images can be downloaded again after restore.
 
-- [Official set overview](https://www.vcardtcg.com/cards): the four supported sets.
-- [Divine Chaos gallery](https://www.vcardtcg.com/cards/divine-chaos) and [Awakened Worlds gallery](https://www.vcardtcg.com/cards/awakened-worlds?type=support): official classification labels used in the form. These combine rarity and card type, not a guaranteed per-set complete rarity schema.
-- [Fractured Paradox set page](https://www.vcardtcg.com/sets/fractured-paradox): verifies Paradox alternate-art cards. No variants are inferred for an individual card.
+Limits: 200 MB JSON; 100,000 MTG openings; 100,000 multi-TCG records; 20,000 set metadata records; 300,000 rows per collection table. Raw SQLite import is not exposed in the app. Earlier binaries cannot open a schema-5 vault; retain the pre-migration recovery snapshot when rolling back.
 
-Authorized catalog importing, card artwork caching, catalog search, verified completion denominators and missing-card rendering remain catalog work. Stable local record IDs and nullable catalog/variant reference fields keep ownership independent of a future catalog. Verified external IDs are intentionally rejected until an authorized importer is implemented.
+## Updates and release builds
 
-## Storage, migrations and backups
+The existing GitHub updater remains configured exclusively for **Infamouspear/CardVault**. Manual/automatic checks, release notes, verified SHA-256 downloads, cancellation and Windows rollback are preserved. Windows uses a stable per-user Inno Setup identity with app-local C++ runtime DLLs. The updater waits for the previous process, installs separately and verifies the relaunched app acknowledges opening its vault. Android delegates APK installation to Android with user confirmation; security prompts are never bypassed.
 
-Schema **4** adds `game_records` and its game/kind index. The schema-3 MTG entries and set catalog are not rewritten. A typed model serializes game records; the repository validates their full association graph before transactional writes. Existing sequential migrations remain available for older databases. A future game can reuse the record framework and UI patterns; the supported-game registry/validation can expand in a subsequent migration.
+GitHub Actions builds both platforms, runs analysis and tests on Windows, checks Android application ID/version/signing, and publishes only after both builds succeed. Signing keys and local databases are excluded from Git. Windows binaries are not Authenticode-signed; Android release signing remains compatible with prior published APKs.
 
-Game IDs are explicit; MTG legacy storage remains behind its existing repository while vCard uses the shared box/opening/card repository. Local IDs persist through edits, restarts and backup/restore. Ownership and user-entered metadata do not depend on an online catalog.
+## Provider research
 
-Settings exports JSON backup format **3**, containing MTG entries, cached MTG set metadata, preferences and all multi-TCG records. Restore validates the whole file and associations, asks before replacing **all games**, and saves a recovery snapshot before any destructive write. Failures roll back the transaction. The recovery location is displayed after success. Older supported backups import with empty vCard data and missing L/T counters defaulted to zero; restoring one therefore replaces the current vCard collection with an empty collection, as stated in the confirmation.
+- [Scryfall API and image guidelines](https://scryfall.com/docs/api), [image formats](https://scryfall.com/docs/api/images), and [rate-limit guidance](https://scryfall.com/docs/faqs/i-m-having-trouble-accessing-the-scryfall-api-or-i-m-blocked-17). Requests identify CardVault and use HTTPS/JSON, serialized with at least 150 ms between calls. Rate limits and partial downloads stop without replacing the last good checklist.
+- [vCard official set catalog](https://www.vcardtcg.com/cards) and [creator listings](https://www.vcardtcg.com/stars). Public browsing does not establish a documented public API or permission for automated full catalog/artwork import. No site internals were reverse-engineered or scraped; the replaceable manual provider is intentional.
 
-Limits: 50 MB JSON, 100,000 MTG openings, 100,000 multi-TCG records, 20,000 catalog sets. Raw SQLite file import is not supported. The application-data location and Windows/Android identities are unchanged. The live user database was not modified while developing this update. First launch performs migration; older application builds cannot open schema 4 afterward.
-
-## Validation and release status
-
-47 automated tests pass, covering the previous MTG tracker and new graph/accounting, migration, restart, ownership, duplicate, backup, form-save and responsive-layout behavior. See [VALIDATION.md](VALIDATION.md). The screen checks include 320px mobile and 150% text at 390px.
-
-Official updates use **Infamouspear/CardVault** exclusively. Settings contains installed/latest versions, release notes, automatic check preferences, verified download progress, cancellation and installation controls. Stable semantic versions are compared numerically; equal/older versions and prereleases are not offered.
-
-Windows uses the per-user Inno Setup installer (stable AppId `C267CC8C-704A-4C5A-9358-B3FD41C310A3`). Default binaries live under `%LOCALAPPDATA%/Programs/CardVault`; the existing data remains `%APPDATA%/com.cardvault/CardVault/cardvault.sqlite`. The actual running executable's installation directory is preserved on in-app updates, including earlier portable installations. App-local Visual C++ runtime DLLs are packaged. No administrator prompt is requested, and no uninstall/data-directory deletion is performed.
-
-A separate updater verifies the GitHub SHA-256 again, waits for CardVault to close, snapshots the old installation, runs the installer and waits for the relaunched app to acknowledge opening both games' database. Failure restores app files and the pre-update database snapshot and relaunches the previous version. Recovery files and the installer log stay under the external data directory's `updates` folder. Windows binaries/installers are not Authenticode-signed; Windows may display the publisher as unknown. GitHub's per-asset SHA-256 digest and exact canonical release URL are required before installation.
-
-Android keeps `com.cardvault.cardvault` and the existing signing certificate so the release APK can upgrade earlier test installations without uninstalling. Signing credentials are encrypted GitHub secrets, never source files. The app validates package ID, strictly higher version code and the installed certificate before using a narrowly scoped FileProvider to open Android's own installation confirmation. Unknown-source permission is granted through Android Settings when required. Installation is never silent.
-
-Before a schema upgrade, CardVault creates and verifies a complete logical SQLite snapshot from the source transaction. Backup failure blocks migration. Schema remains 4 in this update; collection JSON backups remain format 3. Update preferences live in a separate external file and survive replacement of application binaries.
-
-The repository's `.github/workflows/release.yml` builds/tests Windows, packages an installer plus runtime, builds and verifies the compatible signed Android release APK, then publishes both with checksums and versioned release notes. A missing signing secret or incorrect certificate blocks publication. Tags must match pubspec versions. `workflow_dispatch` builds artifacts without publishing a stable release. Do not replace the established Android key with a new key.
-
-For update verification only, `--vault-path=<absolute path>` points the app at a separate SQLite copy. Normal launches retain the original app-data path. The Windows helper uses `--update-ack` to confirm a successful relaunch; acknowledgements are restricted to the vault's update directory. Private QA vaults and signing files are excluded from this repository.
-
-For development, use `flutter pub get`, `flutter test`, `flutter analyze`, `flutter run -d windows` in this project folder. On this machine Flutter is installed in `C:/src/flutter`.
-
-Earlier V0.1.1 implementation notes and historical checks are archived in [V0.1.1-NOTES.md](V0.1.1-NOTES.md). Screenshots in the sibling screenshots directory predate vCard and are not acceptance evidence for this build.
+See [VALIDATION.md](VALIDATION.md) for current validation and historical milestone records. No market valuation, deck building, cloud synchronization or elaborate animation is implemented.

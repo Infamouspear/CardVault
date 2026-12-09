@@ -80,7 +80,7 @@ void main() {
         networkEnabled: false,
       );
       await catalog.initialize();
-      expect(await vault.database.getVersion(), 4);
+      expect(await vault.database.getVersion(), 5);
       final rows = await vault.database.query('booster_entries');
       for (final original in originals) {
         final migrated = rows.singleWhere((r) => r['id'] == original['id']);

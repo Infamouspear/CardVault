@@ -306,6 +306,20 @@ void main() {
       await settleIo(t);
       expect(find.byType(PullCounter), findsNWidgets(7));
       expect(find.byType(VaultShell), findsOneWidget);
+      await t.tap(find.byTooltip('Collection'));
+      await settleIo(t);
+      await t.tap(find.byType(TcgMenu));
+      await t.pumpAndSettle();
+      await t.tap(find.text('vCard').last);
+      await settleIo(t);
+      expect(find.textContaining('50 owned copies'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.tap(find.byType(TcgMenu));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Magic: The Gathering').last);
+      await settleIo(t);
+      expect(find.text('Add Card • Scryfall search'), findsOneWidget);
+      expect(t.takeException(), isNull);
     },
   );
 }

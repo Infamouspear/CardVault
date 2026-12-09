@@ -29,6 +29,8 @@ import 'ui/components.dart';
 import 'ui/booster_form.dart';
 import 'ui/dashboard.dart';
 import 'ui/history.dart';
+import 'ui/collection_gallery.dart';
+import 'data/collection_repository.dart';
 
 void main(List<String> arguments) {
   WidgetsFlutterBinding.ensureInitialized();
@@ -110,17 +112,25 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
   List<BoosterEntry> entries = [];
   bool loading = true;
   String? error;
-  static const labels = ['Dashboard', 'Add Booster', 'History', 'Settings'];
+  static const labels = [
+    'Dashboard',
+    'Add Booster',
+    'History',
+    'Collection',
+    'Settings',
+  ];
   static const subtitles = [
     'Your collection, one pack at a time.',
     'Record the moment. Keep every detail.',
     'Every opening has a story.',
+    'Every card. Every printing. Your collection.',
     'Made for your collection. Built to stay local.',
   ];
   static const icons = [
     Icons.dashboard_outlined,
     Icons.add_box_outlined,
     Icons.history,
+    Icons.collections_bookmark_outlined,
     Icons.settings_outlined,
   ];
   @override
@@ -248,7 +258,7 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
                 onPressed: () {
                   setState(() {
                     game = 'mtg';
-                    selected = 3;
+                    selected = 4;
                   });
                 },
               ),
@@ -503,13 +513,13 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
     if (game == 'vcard' && repository != null && !loading && error == null) {
       return GameWorkspace(
         repository: GameRepository(repository!.vault),
-        initialTab: selected == 3 ? 5 : selected,
+        initialTab: selected == 4 ? 5 : selected,
         desktop: widget.desktop,
         onMtg: (index) => setState(() {
           game = 'mtg';
           selected = index == 5
-              ? 3
-              : index < 3
+              ? 4
+              : index < 4
               ? index
               : 0;
         }),
@@ -545,7 +555,15 @@ class _VaultHomeState extends State<VaultHome> with WidgetsBindingObserver {
           onEdit: edit,
           onDelete: delete,
         ),
-        settings(),
+        if (repository != null)
+          CollectionGallery(
+            game: 'mtg',
+            active: selected == 3,
+            revision: entries,
+            repository: CollectionRepository(repository!.vault),
+          ),
+        if (repository == null) const SizedBox.shrink(),
+        if (repository != null) settings() else const SizedBox.shrink(),
       ],
     );
   }

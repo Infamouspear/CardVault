@@ -10,6 +10,7 @@ class PullCounter extends StatelessWidget {
   final Color color;
   final TextEditingController controller;
   final bool busy;
+  final int maximum;
   final void Function(VoidCallback) onChanged;
   const PullCounter({
     super.key,
@@ -18,70 +19,85 @@ class PullCounter extends StatelessWidget {
     required this.controller,
     required this.onChanged,
     this.busy = false,
+    this.maximum = 9999,
   });
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
-      children: [
-        Container(
-          width: 8,
-          height: 30,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(child: Text(label)),
-        IconButton(
-          tooltip: 'Decrease $label',
-          onPressed: busy
-              ? null
-              : () => onChanged(() {
-                  controller.text =
-                      '${((int.tryParse(controller.text) ?? 0) - 1).clamp(0, 9999)}';
-                }),
-          icon: const Icon(Icons.remove_circle_outline),
-        ),
-        SizedBox(
-          width: 72,
-          child: Semantics(
-            label: '$label count',
-            child: TextFormField(
-              controller: controller,
-              enabled: !busy,
-              textAlign: TextAlign.center,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(4),
-              ],
-              decoration: InputDecoration(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 14,
-                ),
-                semanticCounterText: label,
-              ),
-              onChanged: (_) => onChanged(() {}),
-              validator: (v) =>
-                  int.tryParse(v ?? '') == null ? 'Required' : null,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final small = box.maxWidth < 300;
+      final row = Row(
+        children: [
+          Container(
+            width: 8,
+            height: 30,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(4),
             ),
           ),
-        ),
-        IconButton(
-          tooltip: 'Increase $label',
-          onPressed: busy
-              ? null
-              : () => onChanged(() {
-                  controller.text =
-                      '${((int.tryParse(controller.text) ?? 0) + 1).clamp(0, 9999)}';
-                }),
-          icon: const Icon(Icons.add_circle_outline),
-        ),
-      ],
-    ),
+          const SizedBox(width: 10),
+          if (!small) Expanded(child: Text(label)),
+          IconButton(
+            tooltip: 'Decrease $label',
+            onPressed: busy
+                ? null
+                : () => onChanged(() {
+                    controller.text =
+                        '${((int.tryParse(controller.text) ?? 0) - 1).clamp(0, maximum)}';
+                  }),
+            icon: const Icon(Icons.remove_circle_outline),
+          ),
+          Flexible(
+            flex: small ? 1 : 0,
+            child: SizedBox(
+              width: small ? null : 72,
+              child: Semantics(
+                label: '$label count',
+                child: TextFormField(
+                  controller: controller,
+                  enabled: !busy,
+                  textAlign: TextAlign.center,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(maximum.toString().length),
+                  ],
+                  decoration: InputDecoration(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 14,
+                    ),
+                    semanticCounterText: label,
+                  ),
+                  onChanged: (_) => onChanged(() {}),
+                  validator: (v) =>
+                      int.tryParse(v ?? '') == null ? 'Required' : null,
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Increase $label',
+            onPressed: busy
+                ? null
+                : () => onChanged(() {
+                    controller.text =
+                        '${((int.tryParse(controller.text) ?? 0) + 1).clamp(0, maximum)}';
+                  }),
+            icon: const Icon(Icons.add_circle_outline),
+          ),
+        ],
+      );
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: small
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Text(label), row],
+              )
+            : row,
+      );
+    },
   );
 }
 

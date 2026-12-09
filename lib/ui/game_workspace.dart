@@ -1,3 +1,7 @@
+import '../data/collection_repository.dart';
+import '../models/collection_card.dart';
+import 'collection_gallery.dart';
+
 import 'package:flutter/material.dart';
 
 import '../data/game_repository.dart';
@@ -30,6 +34,7 @@ class GameWorkspace extends StatefulWidget {
 
 class _GameWorkspaceState extends State<GameWorkspace> {
   List<GameRecord> records = [];
+  List<CollectionCard> collection = [];
   bool busy = true;
   String? error;
   int tab = 0;
@@ -73,9 +78,12 @@ class _GameWorkspaceState extends State<GameWorkspace> {
   Future<void> reload() async {
     try {
       final data = await widget.repository.load(game: 'vcard');
+      final owned = await CollectionRepository(widget.repository.vault)
+          .load('vcard');
       if (mounted) {
         setState(() {
           records = data;
+          collection = owned;
           busy = false;
           error = null;
         });
@@ -360,6 +368,9 @@ class _GameWorkspaceState extends State<GameWorkspace> {
   );
   Widget dashboard() {
     final s = GameStats(filtered);
+    final owned = collection
+        .where((c) => (set.isEmpty || c.setName == set) && c.quantity > 0)
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -392,19 +403,22 @@ class _GameWorkspaceState extends State<GameWorkspace> {
             ),
             StatCard(
               label: 'Individually owned cards',
-              value: integerText(s.owned),
+              value: integerText(owned.fold<int>(0, (s, c) => s + c.quantity)),
               detail: 'Separate from pack counts',
               icon: Icons.collections_bookmark_outlined,
             ),
             StatCard(
               label: 'Unique cards / versions',
-              value: '${s.unique} / ${s.variants}',
+              value:
+                  '${owned.map((c) => c.identityId).toSet().length} / ${owned.length}',
               detail: 'Base cards and distinct versions',
               icon: Icons.auto_awesome_outlined,
             ),
             StatCard(
               label: 'Duplicate copies',
-              value: integerText(s.duplicates),
+              value: integerText(
+                owned.fold<int>(0, (s, c) => s + (c.quantity - 1)),
+              ),
               detail: 'Copies beyond the first per version',
               icon: Icons.copy_outlined,
             ),
@@ -496,7 +510,7 @@ class _GameWorkspaceState extends State<GameWorkspace> {
             r.kind == 'box'
                 ? boxText(r)
                 : r.kind == 'card'
-                ? '${r.quantity} owned • ${r.classification} • ${r.finish} ${r.variant}'
+                ? '${r.quantity} originally recorded • ${r.classification} • ${r.finish} ${r.variant}'
                 : '${r.cardCount} cards${r.gold ? ' • Gold pack' : ''} • ${r.boxId == null ? (r.price == null ? 'Price unknown' : money(r.price!)) : 'Included in box'}',
           ),
           Wrap(
@@ -517,106 +531,6 @@ class _GameWorkspaceState extends State<GameWorkspace> {
       ),
     ),
   );
-  Widget gallery() {
-    final cards = filtered.where((r) => r.kind == 'card').toList();
-    final groups = <String, List<GameRecord>>{};
-    for (final c in cards) {
-      groups.putIfAbsent(c.baseKey, () => []).add(c);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        FilledButton.icon(
-          onPressed: () => form('card'),
-          icon: const Icon(Icons.add),
-          label: const Text('Add card / topper'),
-        ),
-        const SizedBox(height: 16),
-        filters(),
-        const Text(
-          'Manual collection • Artwork and missing-card lists unavailable until an authorized checklist is installed. No completion percentage is inferred.',
-        ),
-        const SizedBox(height: 16),
-        if (ownership == 'Missing')
-          const Text(
-            'Missing cards unavailable: no verified complete checklist.',
-          ),
-        if (ownership != 'Missing')
-          LayoutBuilder(
-            builder: (context, box) => Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: groups.values
-                  .where(
-                    (g) =>
-                        ownership != 'Duplicates' ||
-                        g.any(
-                          (r) =>
-                              GameStats(records)
-                                  .ofKind('card')
-                                  .where((c) => c.variantKey == r.variantKey)
-                                  .fold<int>(0, (s, c) => s + c.quantity) >
-                              1,
-                        ),
-                  )
-                  .map(
-                    (g) => SizedBox(
-                      width: box.maxWidth < 420 ? box.maxWidth : 260,
-                      child: VaultPanel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Icon(
-                                  Icons.style_outlined,
-                                  size: 48,
-                                  color: VaultColors.gold,
-                                ),
-                              ),
-                            ),
-                            Text(g.first.name, style: displayStyle(24)),
-                            Text('${g.first.set} • #${g.first.number}'),
-                            Text(
-                              '${g.fold<int>(0, (s, r) => s + r.quantity)} owned • Manual metadata',
-                              style: const TextStyle(color: VaultColors.gold),
-                            ),
-                            ...g.map(
-                              (r) => ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(
-                                  '${r.edition} • ${r.finish}\n${r.variant.isEmpty ? 'Standard / unspecified art' : r.variant}',
-                                ),
-                                subtitle: Text(
-                                  '×${r.quantity} • ${r.classification}',
-                                ),
-                                onTap: () => detail(r),
-                                trailing: IconButton(
-                                  tooltip: 'Edit card',
-                                  onPressed: () => form('card', entry: r),
-                                  icon: const Icon(Icons.edit_outlined),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-        if (cards.isEmpty && ownership != 'Missing')
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'No saved cards match these filters. Add a card to start your collection.',
-            ),
-          ),
-      ],
-    );
-  }
 
   @override
   Widget build(BuildContext context) => VaultShell(
@@ -670,7 +584,13 @@ class _GameWorkspaceState extends State<GameWorkspace> {
           if (filtered.isEmpty) const Text('No matching saved records.'),
         ],
       ),
-      gallery(),
+      CollectionGallery(
+        game: 'vcard',
+        active: tab == 3,
+        revision: records,
+        repository: CollectionRepository(widget.repository.vault),
+        onChanged: reload,
+      ),
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

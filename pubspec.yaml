@@ -1,7 +1,7 @@
 name: cardvault
 description: Offline Magic the Gathering booster tracker.
 publish_to: none
-version: 0.2.1+12
+version: 0.2.2+13
 environment:
   sdk: ^3.13.5
 dependencies:

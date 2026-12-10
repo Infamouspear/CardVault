@@ -59,3 +59,6 @@ app.*.map.json
 /backups/
 /private/
 /update-lab/
+# User-supplied simulator source and derived catalog stay private.
+3453295840.json
+3453295840.png

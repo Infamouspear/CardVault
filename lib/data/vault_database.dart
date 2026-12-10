@@ -7,10 +7,11 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'migration_backup.dart';
 import 'collection_repository.dart';
+import 'vcard_catalog_store.dart';
 
 /// Sequential schema versions preserve booster IDs for future card relations.
 class VaultDatabase {
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
   final Database database;
   VaultDatabase._(this.database);
 
@@ -152,6 +153,9 @@ class VaultDatabase {
     }
     if (from < 5 && to >= 5) {
       await createCollectionSchema(db);
+    }
+    if (from < 6 && to >= 6) {
+      await createVcardCatalogSchema(db);
     }
   }
 

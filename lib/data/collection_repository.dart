@@ -5,8 +5,10 @@ import 'package:sqflite/sqflite.dart';
 import '../models/booster_entry.dart';
 import '../models/game_record.dart';
 import '../models/collection_card.dart';
+import '../models/vcard_catalog.dart';
 import 'vault_database.dart';
 import 'collection_csv.dart';
+import 'vcard_catalog_store.dart';
 
 Future<void> createCollectionSchema(DatabaseExecutor db) async {
   await db.execute(
@@ -109,40 +111,52 @@ Future<void> syncLegacyCard(
       ]);
   final finish = r.finish.isEmpty ? 'Unspecified' : r.finish,
       variant = stableKey('$printing:finish', finish);
-  await putCollectionCard(
-    db,
-    CollectionCard(
-      identityId: identity,
-      printingId: printing,
-      variantId: variant,
-      game: r.game,
-      setId: stableKey('${r.game}:set', r.set),
-      setName: r.set,
-      name: r.name,
-      number: r.number,
-      edition: r.edition,
-      finish: finish,
-      creator: r.creator,
-      rarity: r.classification,
-      source: 'legacy-manual',
-      syncedAt: r.createdAt,
-      treatments: r.variant.isEmpty ? [] : [r.variant],
-      topper: r.classification == 'Box Topper',
-      token: false,
-      promo: r.classification == 'Promo',
-    ),
+  final manualCard = CollectionCard(
+    identityId: identity,
+    printingId: printing,
+    variantId: variant,
+    game: r.game,
+    setId: stableKey('${r.game}:set', r.set),
+    setName: r.set,
+    name: r.name,
+    number: r.number,
+    edition: r.edition,
+    finish: finish,
+    creator: r.creator,
+    rarity: r.classification,
+    source: 'legacy-manual',
+    syncedAt: r.createdAt,
+    treatments: r.variant.isEmpty ? [] : [r.variant],
+    topper: r.classification == 'Box Topper',
+    token: false,
+    promo: r.classification == 'Promo',
   );
+  await putCollectionCard(db, manualCard);
   final previous = await db.query(
     'card_ownership',
     where: 'legacy_id = ?',
     whereArgs: [r.id],
   );
+  var linkedVariant = variant;
+  if (previous.isNotEmpty && previous.single['variant_id'] != variant) {
+    final p = await db.rawQuery(
+      'SELECT p.*,v.id AS variant_id,v.printing_id,v.finish FROM card_printings p JOIN card_variants v ON v.printing_id=p.id WHERE v.id=?',
+      [previous.single['variant_id']],
+    );
+    if (p.isNotEmpty &&
+        '${jsonDecode(p.single['data'] as String)['source']}'.startsWith(
+          'catalog-',
+        ) &&
+        conservativeCardMatch(manualCard, CollectionCard.joined(p.single))) {
+      linkedVariant = previous.single['variant_id'] as String;
+    }
+  }
   final quantity = preserveQuantity && previous.isNotEmpty
       ? previous.single['quantity'] as int
       : r.quantity;
   await db.rawInsert(
     'INSERT INTO card_ownership(id,variant_id,quantity,opening_id,legacy_id) VALUES(?,?,?,?,?) ON CONFLICT(legacy_id) DO UPDATE SET variant_id=excluded.variant_id,quantity=excluded.quantity,opening_id=excluded.opening_id',
-    ['legacy:${r.id}', variant, quantity, r.openingId, r.id],
+    ['legacy:${r.id}', linkedVariant, quantity, r.openingId, r.id],
   );
 }
 
@@ -151,8 +165,8 @@ class CollectionRepository {
   CollectionRepository(this.vault);
   Future<List<CollectionCard>> load(String game) async =>
       (await vault.database.rawQuery(
-        '''SELECT p.id AS printing_id,p.identity_id,p.game,p.set_id,p.data,v.id AS variant_id,v.finish,COALESCE(SUM(o.quantity),0) AS quantity
- FROM card_printings p JOIN card_variants v ON v.printing_id=p.id LEFT JOIN card_ownership o ON o.variant_id=v.id WHERE p.game=? GROUP BY v.id''',
+        '''SELECT p.id AS printing_id,p.identity_id,p.game,p.set_id,p.data,u.data AS user_data,v.id AS variant_id,v.finish,COALESCE(SUM(o.quantity),0) AS quantity
+ FROM card_printings p JOIN card_variants v ON v.printing_id=p.id LEFT JOIN card_ownership o ON o.variant_id=v.id LEFT JOIN card_user_details u ON u.id=v.id WHERE p.game=? GROUP BY v.id''',
         [game],
       )).map(CollectionCard.joined).toList();
   Future<List<Map<String, Object?>>> checklists(String game) => vault.database
@@ -232,7 +246,12 @@ class CollectionRepository {
     CollectionCard card,
     int target, {
     String? openingId,
+    String? notes,
+    String? acquisition,
   }) async {
+    if ((notes?.length ?? 0) > 8000 || (acquisition?.length ?? 0) > 2000) {
+      throw const FormatException('Notes or acquisition details are too long.');
+    }
     if (target < 0 || target > 10000000000) {
       throw const FormatException(
         'Quantity must be between 0 and 10,000,000,000.',
@@ -255,6 +274,12 @@ class CollectionRepository {
       }
       if (openingId != null) {
         await validateOpening(tx, card.game, openingId);
+      }
+      if (notes != null && acquisition != null) {
+        await tx.insert('card_user_details', {
+          'id': card.variantId,
+          'data': jsonEncode({'notes': notes, 'acquisition': acquisition}),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
       final rows = await tx.query(
         'card_ownership',
@@ -290,6 +315,36 @@ class CollectionRepository {
         }
       }
     });
+  }
+
+  Future<List<Map<String, String>>> legacyNotes(String variantId) async {
+    final rows = await vault.database.rawQuery(
+      'SELECT g.data FROM game_records g JOIN card_ownership o ON o.legacy_id=g.id WHERE o.variant_id=? ORDER BY g.id',
+      [variantId],
+    );
+    return rows
+        .map((r) {
+          final g = GameRecord.fromJson(
+            jsonDecode(r['data'] as String) as Map<String, dynamic>,
+          );
+          return {'id': g.id, 'notes': g.notes, 'date': g.date};
+        })
+        .where((r) => r['notes']!.isNotEmpty)
+        .toList();
+  }
+
+  Future<void> savePersonalDetails(
+    String variantId,
+    String notes,
+    String acquisition,
+  ) async {
+    if (notes.length > 8000 || acquisition.length > 2000) {
+      throw const FormatException('Notes or acquisition details are too long.');
+    }
+    await vault.database.insert('card_user_details', {
+      'id': variantId,
+      'data': jsonEncode({'notes': notes, 'acquisition': acquisition}),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<void> importCsv(List<CsvCard> rows) async {
@@ -371,7 +426,12 @@ void validateCollectionSnapshot(
         'opening_id',
         'legacy_id',
       },
-      _ => {'id', 'game', 'set_id', 'data'},
+      'card_checklists' => {'id', 'game', 'set_id', 'data'},
+      'vcard_catalog_sets' ||
+      'vcard_creators' ||
+      'vcard_simulator_cards' => {'id', 'game', 'data'},
+      'vcard_creator_links' => {'id', 'identity_id', 'creator_id', 'data'},
+      _ => {'id', 'data'},
     };
     final rows = tables[table];
     if (rows != null &&
@@ -387,6 +447,7 @@ void validateCollectionSnapshot(
       throw const FormatException('Invalid collection IDs.');
     }
   }
+  validateVcardCatalogTables(tables);
   final ids = {for (final r in tables['card_identities']!) r['id']: r};
   final prints = {for (final r in tables['card_printings']!) r['id']: r};
   final variants = {for (final r in tables['card_variants']!) r['id']: r};

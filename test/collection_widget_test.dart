@@ -165,7 +165,7 @@ void main() {
       );
       await settleIo(tester);
       expect(
-        find.textContaining('No authorized complete catalog'),
+        find.textContaining('Official scraping is disabled'),
         findsOneWidget,
       );
       await tester.tap(find.text('Add manual card'));

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -283,6 +284,12 @@ class ScryfallCardProvider implements CardCatalogProvider {
 }
 
 class CardImageCache {
+  Future<Uint8List?> Function(String printingId)? localLoader;
+  final Map<String, Future<Uint8List?>> localImages = {};
+  Future<Uint8List?> local(String id) => localImages.putIfAbsent(
+    id,
+    () async => localLoader == null ? null : await localLoader!(id),
+  );
   final Directory directory;
   final HttpClient Function() clientFactory;
   CardImageCache(this.directory, {HttpClient Function()? clientFactory})

@@ -1,6 +1,8 @@
 # CardVault — MTG & vCard Collector
 
-CardVault 0.2.0 is an offline Flutter booster and individual-card tracker for Windows and Android, using The Collector theme. Booster totals, card ownership and purchase spending are independent.
+CardVault 0.2.2 is an offline Flutter booster and individual-card tracker for Windows and Android, using The Collector theme. Booster totals, card ownership and purchase spending are independent.
+
+**New:** [Local Tabletop Simulator catalog importer](docs/vcard-tts-import.md), plus [manual/CSV vCard catalog management](docs/vcard-catalog.md). In **vCard → Collection**, choose **Simulator catalog** to import your local Workshop JSON. The application bundles neither the source catalog nor its artwork. Simulator identities remain separate from physical editions, finishes, ownership and completion.
 
 ## Install and open
 
@@ -22,11 +24,11 @@ Choose **MTG** or **vCard**, then **Collection**. Both use the same gallery and 
 
 Completion is shown only for a verified complete checklist snapshot. The denominator is the saved checklist, independent of gallery text/ownership filters. The edition filter intentionally scopes completion to that edition. Base completion counts one eligible identity per edition, owned in any eligible printing/finish. Master completion counts eligible printing/finish variants owned at least once. Promo, token/insert, box-topper and special-treatment inclusion rules are saved separately for each set. Deleted catalog variants are excluded from a refreshed denominator but their ownership is retained.
 
-MTG checklist scope is explicitly English Scryfall printings with paper eligibility; it is not a claim to cover every language or historical product configuration. vCard manual/CSV records are **unverified** and never produce a completion percentage. An authorized, verified vCard catalog provider can replace the manual provider later.
+MTG checklist scope is explicitly English Scryfall printings with paper eligibility; it is not a claim to cover every language or historical product configuration. vCard catalogs default to **unverified**. Full physical catalogs require explicit user coverage review and a source reference before percentages appear; changes invalidate that review. Simulator records alone never produce physical set completion.
 
 [Scryfall's image guidelines](https://scryfall.com/docs/api) prohibit desaturating artwork. Missing MTG cards therefore use a gray frame and **Missing** label while retaining original full-card artwork. No copyright/artist text is obscured, no images are distorted, and double-faced images remain separate. Artist attribution and the exact Scryfall printing link are available in details. Card imagery © Wizards of the Coast and its credited artists.
 
-Images are downloaded on demand into the local `card-images` cache; the cache is bounded to 256 MB and evicts the oldest downloaded files. Artwork is not bundled, redistributed in releases, or embedded in JSON backups. Unavailable images show a placeholder. Ownership is never dependent on the cache.
+MTG images are downloaded on demand into the local `card-images` cache, bounded to 256 MB. They are not included in releases or backups. vCard official/simulator image URLs are not downloaded. Explicitly attached local vCard thumbnails are stored in the vault and included in private backups. Artwork is never bundled in application releases. Unavailable images show a placeholder.
 
 ## CSV import
 
@@ -38,13 +40,13 @@ Use the same `identity_key` to explicitly group alternate manual printings withi
 
 ## Data preservation and backups
 
-Schema **5** adds normalized identity, printing, variant, ownership and checklist tables. Upgrade saves an independently readable schema-4 SQLite recovery snapshot before migration. Existing MTG booster rows and vCard purchase/box/opening/card rows remain unchanged, including prices and links. Existing explicit card quantities become manual ownership lots; old aggregate booster rarity counts never become individual physical cards.
+Schema **6** extends the normalized collection with local catalog provenance, creator associations, private details, local artwork and separate simulator identities. Upgrade saves an independently readable SQLite recovery snapshot before migration. Existing MTG booster rows and vCard purchase/box/opening/card rows remain unchanged, including prices and links. Existing explicit card quantities remain manual ownership lots; old aggregate booster rarity counts never become individual physical cards.
 
 Catalog refreshes upsert stable identifiers and never delete owned records. A printing's identity/game/set or a variant's printing/finish cannot silently change. Existing vCard purchase records continue to account for spending; the collection holds current quantities independently. Editing a legacy purchase price does not resurrect copies removed through the gallery.
 
-**Settings → Backup and restore** exports JSON format **4** with all games, booster entries, purchases, associations, card metadata, exact variants, ownership lots and set rules/checklists. Restore validates the complete graph before replacing data, saves a recovery backup first and uses one transaction. Supported older backups import explicit card records as manual ownership. Restoring an older backup replaces the current vault with what that backup contains. Images can be downloaded again after restore.
+**Settings → Backup and restore** exports JSON format **5** with all games, booster entries, purchases, associations, card metadata, exact variants, ownership lots, set rules/checklists, local catalog provenance, simulator identities, private notes and attached vCard thumbnails. Restore validates the complete graph before replacing data, saves a recovery backup first and uses one transaction. Supported older backups import explicit card records as manual ownership. Restoring an older backup replaces the current vault with what that backup contains.
 
-Limits: 200 MB JSON; 100,000 MTG openings; 100,000 multi-TCG records; 20,000 set metadata records; 300,000 rows per collection table. Raw SQLite import is not exposed in the app. Earlier binaries cannot open a schema-5 vault; retain the pre-migration recovery snapshot when rolling back.
+Limits: 200 MB JSON; 100,000 MTG openings; 100,000 multi-TCG records; 20,000 set metadata records; 300,000 rows per collection table. Raw SQLite import is not exposed in the app. Earlier binaries cannot open a schema-6 vault; retain the pre-migration recovery snapshot when rolling back.
 
 ## Updates and release builds
 

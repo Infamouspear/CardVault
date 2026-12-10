@@ -1,0 +1,7 @@
+name,set,collector_number,edition,finish,creator,creator_id,creator_reference,card_type,classification,artwork,alternate_art
+Alana QA fixture,Rising Stars,001a,First Edition,Regular,QA creator,qa-creator,Synthetic test reference,Character,Rare,Base,false
+Alana QA fixture,Rising Stars,001a,First Edition,Holographic,QA creator,qa-creator,Synthetic test reference,Character,Rare,Base,false
+Alana QA fixture,Rising Stars,001a,Unlimited,Regular,QA creator,qa-creator,Synthetic test reference,Character,Rare,Base,false
+Alana QA fixture,Awakened Worlds,002,First Edition,Regular,QA creator,qa-creator,Synthetic test reference,Character,Special,Alternate A,true
+Alana QA fixture,Divine Chaos,003,First Edition,Holographic,QA creator,qa-creator,Synthetic test reference,Character,Rare,Base,false
+Alana QA fixture,Fractured Paradox,004,First Edition,Regular,QA creator,qa-creator,Synthetic test reference,Character,Rare,Base,false

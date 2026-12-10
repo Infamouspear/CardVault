@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -10,6 +12,11 @@ import '../models/collection_card.dart';
 import '../data/collection_repository.dart';
 import '../data/collection_csv.dart';
 import '../data/card_catalog.dart';
+import '../data/vcard_catalog_store.dart';
+import '../models/vcard_catalog.dart';
+import 'vcard_catalog_manager.dart';
+import 'tts_catalog_gallery.dart';
+import '../data/tts_catalog_store.dart';
 import 'components.dart';
 import 'theme.dart';
 import 'tracker_components.dart';
@@ -57,12 +64,15 @@ class _CollectionGalleryState extends State<CollectionGallery> {
       ownership = 'All',
       view = 'Base Set',
       query = '';
+  String classification = '', finishFilter = '', creatorFilter = '';
   bool busy = false, loading = true;
   String? error;
   int page = 0;
   @override
   void initState() {
     super.initState();
+    images.localLoader = (id) =>
+        localCardImage(widget.repository.vault.database, id);
     if (widget.active) reload();
   }
 
@@ -85,6 +95,18 @@ class _CollectionGalleryState extends State<CollectionGallery> {
           cards = data;
           checklists = lists;
           openings = links;
+          images.localImages.clear();
+          if (set.isNotEmpty &&
+              !data.any((c) => c.setId == set) &&
+              !vcardSetNames.any((s) => vcardSetId(s) == set)) {
+            set = '';
+          }
+          if (!data.any((c) => c.edition == edition)) edition = '';
+          if (!data.any((c) => c.rarity == classification)) classification = '';
+          if (!data.any((c) => c.finish == finishFilter)) finishFilter = '';
+          if (!data.any((c) => c.creatorId == creatorFilter)) {
+            creatorFilter = '';
+          }
           loading = false;
         });
       }
@@ -288,7 +310,11 @@ class _CollectionGalleryState extends State<CollectionGallery> {
   );
   @override
   Widget build(BuildContext context) {
-    final setNames = {for (final c in cards) c.setId: c.setName};
+    final setNames = {
+      if (widget.game == 'vcard')
+        for (final s in vcardSetNames) vcardSetId(s): s,
+      for (final c in cards) c.setId: c.setName,
+    };
     final lists = checklists.where((r) => r['set_id'] == set).toList();
     final checklist = lists.isEmpty
         ? null
@@ -310,6 +336,12 @@ class _CollectionGalleryState extends State<CollectionGallery> {
     final completion = Completion.calculate(completionCards, rules);
     final groups = <String, List<CollectionCard>>{};
     for (final c in scoped) {
+      if (classification.isNotEmpty && c.rarity != classification ||
+          finishFilter.isNotEmpty && c.finish != finishFilter ||
+          creatorFilter.isNotEmpty &&
+              (!c.creatorVerified || c.creatorId != creatorFilter)) {
+        continue;
+      }
       final key = view == 'Base Set'
           ? '${c.identityId}|${c.edition}'
           : c.variantId;
@@ -357,6 +389,38 @@ class _CollectionGalleryState extends State<CollectionGallery> {
               onPressed: busy ? null : () => run(csv),
               child: const Text('Import CSV'),
             ),
+            if (widget.game == 'vcard')
+              OutlinedButton(
+                onPressed: busy
+                    ? null
+                    : () => run(() async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => TtsCatalogGallery(
+                              store: TtsCatalogStore(widget.repository.vault),
+                            ),
+                          ),
+                        );
+                      }),
+                child: const Text('Simulator catalog'),
+              ),
+            if (widget.game == 'vcard')
+              OutlinedButton(
+                onPressed: busy
+                    ? null
+                    : () => run(() async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => VcardCatalogManager(
+                              store: VcardCatalogStore(widget.repository.vault),
+                            ),
+                          ),
+                        );
+                      }),
+                child: const Text('Manage catalog'),
+              ),
             if (widget.game == 'mtg')
               OutlinedButton(
                 onPressed: busy ? null : () => run(refreshChecklist),
@@ -372,7 +436,7 @@ class _CollectionGalleryState extends State<CollectionGallery> {
           const Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text(
-              'vCard: manual / CSV metadata only. No authorized complete catalog is configured; completion is unavailable.',
+              'vCard: local catalog and manual records. Official scraping is disabled pending permission. Coverage is unverified until reviewed against an authorized complete source.',
             ),
           ),
         const SizedBox(height: 20),
@@ -431,6 +495,52 @@ class _CollectionGalleryState extends State<CollectionGallery> {
               'Duplicate',
             ], (v) => ownership = v),
             select('View', view, ['Base Set', 'All Variants'], (v) => view = v),
+            if (widget.game == 'vcard') ...[
+              select(
+                'Classification',
+                classification,
+                cards.map((c) => c.rarity).where((s) => s.isNotEmpty),
+                (v) => classification = v,
+                all: 'All classifications',
+              ),
+              select(
+                'Finish',
+                finishFilter,
+                cards.map((c) => c.finish).where((s) => s.isNotEmpty),
+                (v) => finishFilter = v,
+                all: 'All finishes',
+              ),
+              SizedBox(
+                width: 240,
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey('creator$creatorFilter'),
+                  initialValue: creatorFilter,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Verified creator',
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: Text('All creators'),
+                    ),
+                    ...{
+                      for (final c in cards.where((c) => c.creatorVerified))
+                        c.creatorId: c.creator,
+                    }.entries.map(
+                      (e) => DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    creatorFilter = v!;
+                    page = 0;
+                  }),
+                ),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 20),
@@ -447,7 +557,7 @@ class _CollectionGalleryState extends State<CollectionGallery> {
                 )
               else ...[
                 Text(
-                  '${checklist!['scope']}\nVerified snapshot: ${checklist['synced_at']}',
+                  '${checklist!['scope']}\n${widget.game == 'vcard' ? 'User-reviewed coverage: ${checklist['verification_reference']}' : 'Verified snapshot'}\nCached: ${checklist['synced_at']}',
                 ),
                 Text(
                   completion.bases == 0
@@ -471,6 +581,11 @@ class _CollectionGalleryState extends State<CollectionGallery> {
                     'Tokens / inserts',
                     'Box toppers',
                     'Special treatments',
+                    if (widget.game == 'vcard') ...[
+                      'Alternate art',
+                      'Holo / foil',
+                      'Special editions',
+                    ],
                   ])
                     FilterChip(
                       label: Text(item),
@@ -478,6 +593,9 @@ class _CollectionGalleryState extends State<CollectionGallery> {
                         'Promos' => rules.promos,
                         'Tokens / inserts' => rules.tokens,
                         'Box toppers' => rules.toppers,
+                        'Alternate art' => rules.alternateArt,
+                        'Holo / foil' => rules.holos,
+                        'Special editions' => rules.specialEditions,
                         _ => rules.special,
                       },
                       onSelected: busy || checklist == null
@@ -487,6 +605,15 @@ class _CollectionGalleryState extends State<CollectionGallery> {
                                 widget.game,
                                 set,
                                 CompletionRules(
+                                  alternateArt: item == 'Alternate art'
+                                      ? v
+                                      : rules.alternateArt,
+                                  holos: item == 'Holo / foil'
+                                      ? v
+                                      : rules.holos,
+                                  specialEditions: item == 'Special editions'
+                                      ? v
+                                      : rules.specialEditions,
                                   promos: item == 'Promos' ? v : rules.promos,
                                   tokens: item == 'Tokens / inserts'
                                       ? v
@@ -657,7 +784,58 @@ class CardArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: 0.716,
-    child: card.images.isEmpty
+    child: card.game == 'vcard'
+        ? FutureBuilder<Uint8List?>(
+            future: cache.local(card.printingId),
+            builder: (context, snapshot) {
+              if (snapshot.data == null) {
+                return const ColoredBox(
+                  color: VaultColors.sidebar,
+                  child: Center(
+                    child: Icon(
+                      Icons.style_outlined,
+                      size: 48,
+                      color: VaultColors.muted,
+                    ),
+                  ),
+                );
+              }
+              final image = Image.memory(
+                snapshot.data!,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) =>
+                    const Center(child: Text('Artwork unavailable')),
+              );
+              return missing
+                  ? ColorFiltered(
+                      colorFilter: const ColorFilter.matrix([
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0.2126,
+                        0.7152,
+                        0.0722,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0,
+                      ]),
+                      child: image,
+                    )
+                  : image;
+            },
+          )
+        : card.images.isEmpty
         ? const ColoredBox(
             color: VaultColors.sidebar,
             child: Center(
@@ -721,11 +899,149 @@ class _CollectionDetailState extends State<CollectionDetail> {
     text: '${card.quantity + (widget.adding ? 1 : 0)}',
   );
   int face = 0;
+  late final notes = TextEditingController(text: card.userNotes);
+  late final acquisition = TextEditingController(text: card.acquisition);
+  late Future<List<Map<String, String>>> oldNotes = widget.repository
+      .legacyNotes(card.variantId);
+  void selected() {
+    notes.text = card.userNotes;
+    acquisition.text = card.acquisition;
+    oldNotes = widget.repository.legacyNotes(card.variantId);
+    opening = null;
+  }
+
+  Future<void> attachArt() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final pick = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
+        withData: true,
+      );
+      if (pick == null) return;
+      final f = pick.files.single;
+      if (f.size > 10 * 1024 * 1024) {
+        throw const FormatException('Choose an image under 10 MB.');
+      }
+      final bytes = f.bytes ?? await File(f.path!).readAsBytes();
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        if (descriptor.width * descriptor.height > 40000000) {
+          throw const FormatException('Image dimensions are too large.');
+        }
+        final scale = (488 / descriptor.width).clamp(0.0, 1.0);
+        final heightScale = (1024 / descriptor.height).clamp(0.0, 1.0);
+        final ratio = scale < heightScale ? scale : heightScale;
+        final codec = await descriptor.instantiateCodec(
+          targetWidth: (descriptor.width * ratio).round().clamp(1, 488),
+          targetHeight: (descriptor.height * ratio).round().clamp(1, 1024),
+        );
+        try {
+          final frame = await codec.getNextFrame();
+          try {
+            final png = await frame.image.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            if (png == null) {
+              throw const FormatException('Could not encode image.');
+            }
+            await saveLocalCardImage(
+              widget.repository.vault.database,
+              card.printingId,
+              png.buffer.asUint8List(),
+            );
+            widget.images.localImages.remove(card.printingId);
+          } finally {
+            frame.image.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      } finally {
+        descriptor.dispose();
+        buffer.dispose();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => error = e is FormatException
+              ? e.message
+              : 'Could not import this image.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> matchManual() async {
+    final store = VcardCatalogStore(widget.repository.vault);
+    final matches = await store.manualMatches(card);
+    if (!mounted) return;
+    final from = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm existing manual record'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Choose the exact record to link. Ownership lots and opening links move to this catalog variant; purchase history stays intact. No fuzzy matching is used.',
+                ),
+                if (matches.isEmpty)
+                  const Text(
+                    'No exact manual matches found. Correct the manual metadata before linking.',
+                  ),
+                for (final m in matches)
+                  ListTile(
+                    title: Text('${m.name} #${m.number}'),
+                    subtitle: Text(
+                      '${m.setName} • ${m.edition} • ${m.finish}\n${m.quantity} copies • ${m.variantId}',
+                    ),
+                    onTap: () => Navigator.pop(ctx, m.variantId),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (from == null) return;
+    setState(() => busy = true);
+    try {
+      await store.linkManual(from, card.variantId);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () => error = e is FormatException
+              ? e.message
+              : 'Could not link the manual record.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   String? opening, error;
   bool busy = false;
   @override
   void dispose() {
     count.dispose();
+    notes.dispose();
+    acquisition.dispose();
     super.dispose();
   }
 
@@ -737,6 +1053,8 @@ class _CollectionDetailState extends State<CollectionDetail> {
         card,
         int.parse(count.text),
         openingId: opening,
+        notes: notes.text,
+        acquisition: acquisition.text,
       );
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -784,6 +1102,20 @@ class _CollectionDetailState extends State<CollectionDetail> {
             Text(
               '${card.setName} • #${card.number}\n${card.creator}${card.artist.isEmpty ? '' : '\nArtist: ${card.artist}'}\n${card.rarity} • ${card.edition}\n${card.treatments.join(', ')}\nSource: ${card.source}\nCached: ${card.syncedAt}',
             ),
+            if (card.game == 'vcard') ...[
+              Text(
+                'Type: ${card.cardType}\nCreator association: ${card.creatorVerified ? 'verified reference supplied' : 'unverified'}\n${card.artworkReference.isEmpty ? '' : 'Artwork reference (not downloaded): ${card.artworkReference}'}',
+              ),
+              OutlinedButton(
+                onPressed: busy ? null : attachArt,
+                child: const Text('Attach permitted local artwork'),
+              ),
+              if (card.source.startsWith('catalog-'))
+                TextButton(
+                  onPressed: busy ? null : matchManual,
+                  child: const Text('Link an existing manual card'),
+                ),
+            ],
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               key: ValueKey('printing${card.printingId}'),
@@ -810,6 +1142,7 @@ class _CollectionDetailState extends State<CollectionDetail> {
                       );
                       count.text = '${card.quantity + (widget.adding ? 1 : 0)}';
                       face = 0;
+                      selected();
                     }),
             ),
             const SizedBox(height: 16),
@@ -838,6 +1171,7 @@ class _CollectionDetailState extends State<CollectionDetail> {
                         (c) => c.variantId == v,
                       );
                       count.text = '${card.quantity + (widget.adding ? 1 : 0)}';
+                      selected();
                     }),
             ),
             const SizedBox(height: 16),
@@ -873,6 +1207,34 @@ class _CollectionDetailState extends State<CollectionDetail> {
               onChanged: busy ? null : (v) => opening = v,
             ),
             const SizedBox(height: 12),
+            TextField(
+              controller: notes,
+              maxLength: 8000,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Private card notes',
+              ),
+              enabled: !busy,
+            ),
+            TextField(
+              controller: acquisition,
+              maxLength: 2000,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Acquisition details (optional)',
+              ),
+              enabled: !busy,
+            ),
+            FutureBuilder<List<Map<String, String>>>(
+              future: oldNotes,
+              builder: (_, snapshot) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final n in snapshot.data ?? <Map<String, String>>[])
+                    Text('Original record ${n['date']}: ${n['notes']}'),
+                ],
+              ),
+            ),
             const Text(
               'Adjusting ownership does not alter pack counts or purchase spending. Existing opening links are retained.',
             ),
@@ -884,7 +1246,11 @@ class _CollectionDetailState extends State<CollectionDetail> {
                     mode: LaunchMode.externalApplication,
                   );
                 },
-                child: const Text('View this printing on Scryfall'),
+                child: Text(
+                  card.game == 'mtg'
+                      ? 'View this printing on Scryfall'
+                      : 'View source reference',
+                ),
               ),
             if (error != null)
               Text(error!, style: const TextStyle(color: VaultColors.error)),

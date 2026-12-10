@@ -1,3 +1,7 @@
+# 0.2.2 — Local vCard catalogs and simulator importer
+
+See [release notes](releases/v0.2.2.md). Add a local-only Tabletop Simulator importer and searchable identity gallery, provenance and conflict reporting, physical catalog CSV/JSON preview, explicit manual matching, personal notes and portable local artwork. Schema 6 / backup format 5 preserve prior collection and purchase data. Official scraping and automatic artwork downloads remain disabled; no proprietary source catalog is bundled.
+
 # 0.2.1 — Windows updater repair
 
 See [release notes](releases/v0.2.1.md). Fix detached PowerShell argument loss, confirm worker startup before closing, and retain diagnostic logs and data recovery.

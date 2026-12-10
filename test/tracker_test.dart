@@ -109,7 +109,7 @@ void main() {
           factory: databaseFactoryFfi,
         );
         expect(await db.entryCount(), 2);
-        expect(await db.database.getVersion(), 5);
+        expect(await db.database.getVersion(), 6);
       } finally {
         await db?.close();
         await dir.delete(recursive: true);

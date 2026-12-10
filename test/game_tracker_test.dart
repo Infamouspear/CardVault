@@ -166,7 +166,7 @@ void main() {
       db = await VaultDatabase.open(path: path, factory: databaseFactoryFfi);
       expect((await GameRepository(db).load()).single.quantity, 4);
       expect((await db.database.query('booster_entries')).single, before);
-      expect(await db.database.getVersion(), 5);
+      expect(await db.database.getVersion(), 6);
       await db.close();
     } finally {
       await dir.delete(recursive: true);

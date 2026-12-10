@@ -10,6 +10,8 @@ import '../models/catalog_set.dart';
 import '../models/game_record.dart';
 import 'vault_database.dart';
 import 'collection_repository.dart';
+import 'vcard_catalog_store.dart';
+import '../models/vcard_catalog.dart';
 import '../models/collection_card.dart';
 
 class VaultBackupData {
@@ -54,7 +56,7 @@ class VaultBackup {
       utf8.encode(
         jsonEncode({
           'format': format,
-          'backup_version': 4,
+          'backup_version': 5,
           'schema_version': VaultDatabase.schemaVersion,
           'created_at': DateTime.now().toUtc().toIso8601String(),
           'entries': entries,
@@ -91,7 +93,7 @@ class VaultBackup {
           json['format'] != format ||
           json['backup_version'] is! int ||
           json['backup_version'] < 1 ||
-          json['backup_version'] > 4 ||
+          json['backup_version'] > 5 ||
           json['schema_version'] is! int ||
           json['schema_version'] < 1 ||
           json['schema_version'] > VaultDatabase.schemaVersion ||
@@ -168,7 +170,8 @@ class VaultBackup {
         throw const FormatException('Missing collection foundation.');
       }
       for (final table in collectionTables) {
-        if (json['schema_version'] >= 5 &&
+        if (json['schema_version'] >=
+                (vcardCatalogTables.contains(table) ? 6 : 5) &&
             !(json['collection'] as Map).containsKey(table)) {
           throw const FormatException('Missing collection table.');
         }
@@ -262,7 +265,7 @@ class VaultBackup {
       utf8.encode(
         jsonEncode({
           'format': format,
-          'backup_version': 4,
+          'backup_version': 5,
           'schema_version': VaultDatabase.schemaVersion,
           'entries': data.entries.map(_entryMap).toList(),
           'game_records': data.gameRecords.map((r) => r.toJson()).toList(),
@@ -318,6 +321,7 @@ class VaultBackup {
       )) {
         await syncLegacyCard(txn, record);
       }
+      await ensureVcardCatalogDefaults(txn);
       await txn.update('set_catalog_state', {
         'source': 'restored',
         'etag': null,

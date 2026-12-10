@@ -10,6 +10,15 @@ const collectionTables = [
   'card_variants',
   'card_ownership',
   'card_checklists',
+  'vcard_catalog_sets',
+  'vcard_creators',
+  'vcard_creator_links',
+  'vcard_catalog_runs',
+  'vcard_catalog_state',
+  'card_user_details',
+  'card_local_images',
+  'vcard_simulator_cards',
+  'vcard_simulator_imports',
 ];
 
 class CollectionCard {
@@ -29,9 +38,22 @@ class CollectionCard {
       syncedAt,
       language,
       artist,
-      sourceUrl;
+      sourceUrl,
+      creatorId,
+      cardType,
+      artworkReference,
+      artworkLabel,
+      designation,
+      userNotes,
+      acquisition;
   final List<String> images, faces, treatments;
-  final bool promo, token, topper, paper;
+  final bool promo,
+      token,
+      topper,
+      paper,
+      creatorVerified,
+      alternateArt,
+      specialEdition;
   final int quantity;
   const CollectionCard({
     required this.identityId,
@@ -59,6 +81,16 @@ class CollectionCard {
     this.topper = false,
     this.paper = true,
     this.quantity = 0,
+    this.creatorId = '',
+    this.cardType = '',
+    this.artworkReference = '',
+    this.artworkLabel = '',
+    this.designation = '',
+    this.userNotes = '',
+    this.acquisition = '',
+    this.creatorVerified = false,
+    this.alternateArt = false,
+    this.specialEdition = false,
   });
   Map<String, dynamic> metadata() => {
     'set_name': setName,
@@ -79,9 +111,18 @@ class CollectionCard {
     'token': token,
     'topper': topper,
     'paper': paper,
+    'creator_id': creatorId,
+    'creator_verified': creatorVerified,
+    'card_type': cardType,
+    'artwork_reference': artworkReference,
+    'artwork_label': artworkLabel,
+    'designation': designation,
+    'alternate_art': alternateArt,
+    'special_edition': specialEdition,
   };
   factory CollectionCard.joined(Map<String, Object?> row) {
     final m = jsonDecode(row['data'] as String) as Map<String, dynamic>;
+    final personal = jsonDecode(row['user_data'] as String? ?? '{}') as Map;
     return CollectionCard(
       identityId: row['identity_id'] as String,
       printingId: row['printing_id'] as String,
@@ -108,6 +149,16 @@ class CollectionCard {
       topper: m['topper'] as bool,
       paper: m['paper'] as bool,
       quantity: (row['quantity'] as int?) ?? 0,
+      creatorId: m['creator_id'] as String? ?? '',
+      creatorVerified: m['creator_verified'] as bool? ?? false,
+      cardType: m['card_type'] as String? ?? '',
+      artworkReference: m['artwork_reference'] as String? ?? '',
+      artworkLabel: m['artwork_label'] as String? ?? '',
+      designation: m['designation'] as String? ?? '',
+      alternateArt: m['alternate_art'] as bool? ?? false,
+      specialEdition: m['special_edition'] as bool? ?? false,
+      userNotes: personal['notes'] as String? ?? '',
+      acquisition: personal['acquisition'] as String? ?? '',
     );
   }
   void validate() {
@@ -124,7 +175,15 @@ class CollectionCard {
         number.length > 200 ||
         edition.length > 500 ||
         creator.length > 500 ||
-        !['scryfall', 'manual', 'csv', 'legacy-manual'].contains(source) ||
+        ![
+          'scryfall',
+          'manual',
+          'csv',
+          'legacy-manual',
+          'catalog-manual',
+          'catalog-csv',
+          'catalog-snapshot',
+        ].contains(source) ||
         DateTime.tryParse(syncedAt) == null ||
         quantity < 0 ||
         quantity > 10000000000 ||
@@ -137,9 +196,29 @@ class CollectionCard {
       final u = Uri.tryParse(sourceUrl);
       if (u == null ||
           u.scheme != 'https' ||
-          u.host != 'scryfall.com' ||
+          !(game == 'mtg'
+              ? u.host == 'scryfall.com'
+              : ['www.vcardtcg.com', 'vcardtcg.com'].contains(u.host)) ||
           u.userInfo.isNotEmpty) {
         throw const FormatException('Invalid attribution link.');
+      }
+    }
+    if (artworkReference.length > 2048 ||
+        artworkLabel.length > 500 ||
+        designation.length > 500 ||
+        cardType.length > 200 ||
+        creatorId.length > 1000 ||
+        userNotes.length > 8000 ||
+        acquisition.length > 2000) {
+      throw const FormatException('Oversized card metadata.');
+    }
+    if (artworkReference.isNotEmpty) {
+      final u = Uri.tryParse(artworkReference);
+      if (u == null ||
+          u.scheme != 'https' ||
+          u.host.isEmpty ||
+          u.userInfo.isNotEmpty) {
+        throw const FormatException('Invalid image reference.');
       }
     }
     for (final image in images) {
@@ -155,31 +234,53 @@ class CollectionCard {
 }
 
 class CompletionRules {
-  final bool promos, tokens, toppers, special;
+  final bool promos,
+      tokens,
+      toppers,
+      special,
+      alternateArt,
+      holos,
+      specialEditions;
   const CompletionRules({
     this.promos = false,
     this.tokens = false,
     this.toppers = false,
     this.special = true,
+    this.alternateArt = true,
+    this.holos = true,
+    this.specialEditions = true,
   });
   factory CompletionRules.fromJson(Map data) => CompletionRules(
     promos: data['promos'] as bool? ?? false,
     tokens: data['tokens'] as bool? ?? false,
     toppers: data['toppers'] as bool? ?? false,
     special: data['special'] as bool? ?? true,
+    alternateArt: data['alternate_art'] as bool? ?? true,
+    holos: data['holos'] as bool? ?? true,
+    specialEditions: data['special_editions'] as bool? ?? true,
   );
   Map<String, bool> toJson() => {
     'promos': promos,
     'tokens': tokens,
     'toppers': toppers,
     'special': special,
+    if (!alternateArt) 'alternate_art': false,
+    if (!holos) 'holos': false,
+    if (!specialEditions) 'special_editions': false,
   };
   bool eligible(CollectionCard c) =>
       c.paper &&
       (promos || !c.promo) &&
       (tokens || !c.token) &&
       (toppers || !c.topper) &&
-      (special || c.treatments.isEmpty);
+      (special || c.treatments.isEmpty || c.alternateArt) &&
+      (alternateArt || !c.alternateArt) &&
+      (specialEditions || !c.specialEdition) &&
+      (holos ||
+          !RegExp(
+            r'holo|etched|(?<!non)foil',
+            caseSensitive: false,
+          ).hasMatch(c.finish));
 }
 
 class Completion {

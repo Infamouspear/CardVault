@@ -1,3 +1,13 @@
+# V0.2.1 — Windows updater repair
+
+- Reproduced the failure: normal Dart process launch passes PowerShell arguments; detached and detached-with-stdio launches fail to run the marker script on the affected Windows machine.
+- Replaced the detached Dart launch with a normal bootstrap and native PowerShell worker handoff. The app requires a versioned startup receipt before closing.
+- 71 automated tests pass and analysis is clean. Native tests exercise paths with spaces/apostrophes, waiting for the caller before file changes, and checksum failure while the caller stays running.
+- Complete installer handoff from the affected 0.1.6 installation to 0.2.1 succeeds and relaunches. A fresh integrity-checked SQLite backup was created first. All original booster and purchase/history rows match their pre-update fingerprints; migrated database integrity is OK.
+- Updater transcript and per-attempt startup result files provide diagnostics; the original checksum, rollback and post-relaunch acknowledgement remain intact.
+
+---
+
 # V0.2.0 — Current validation
 
 - Source analysis: no issues before packaging.

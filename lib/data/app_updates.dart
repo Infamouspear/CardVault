@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
+
+import 'windows_updater_launcher.dart';
 
 const updateRepository = 'Infamouspear/CardVault';
 const _androidChannel = MethodChannel('com.cardvault/updates');
@@ -375,18 +378,7 @@ class AppUpdates extends ChangeNotifier {
         }
         final plan = await stageWindowsInstall(file, release);
         final helper = File(p.join(cache.path, 'windows-update.ps1'));
-        await Process.start('powershell.exe', [
-          '-NoProfile',
-          '-NonInteractive',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-WindowStyle',
-          'Hidden',
-          '-File',
-          helper.path,
-          '-Plan',
-          plan.path,
-        ], mode: ProcessStartMode.detached);
+        await launchWindowsUpdater(helper, plan);
         await closeVault?.call();
         exit(0);
       }
@@ -395,7 +387,7 @@ class AppUpdates extends ChangeNotifier {
           ? 'Android could not start installation: ${e.message ?? e.code}'
           : e is FormatException
           ? e.message
-          : 'Could not prepare installation or its recovery copy. Your existing app and collection have not been removed.';
+          : 'Could not start the updater. CardVault stays open and your vault is unchanged. Details are in updates/updater-startup.log.';
     } finally {
       installing = false;
       changed();
@@ -437,6 +429,14 @@ class AppUpdates extends ChangeNotifier {
         'installDir': p.dirname(executable),
         'dataDir': support.absolute.path,
         'version': release.version.toString(),
+        'started': p.join(
+          cache.path,
+          'started-${DateTime.now().microsecondsSinceEpoch}.json',
+        ),
+        'startupResult': p.join(
+          cache.path,
+          'startup-result-${DateTime.now().microsecondsSinceEpoch}.json',
+        ),
         'backupDir': p.join(
           cache.path,
           'rollback-${DateTime.now().microsecondsSinceEpoch}',

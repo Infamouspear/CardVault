@@ -1,3 +1,7 @@
+# 0.2.1 — Windows updater repair
+
+See [release notes](releases/v0.2.1.md). Fix detached PowerShell argument loss, confirm worker startup before closing, and retain diagnostic logs and data recovery.
+
 # 0.2.0 — Individual Card Database & Collection Foundation
 
 See [release notes](releases/v0.2.0.md) and [README](README.md). Adds normalized, game-aware collection ownership, MTG Scryfall identification and checklists, manual/CSV vCard collection, shared gallery, and migration-safe backup format 4. Existing boosters, purchases and updater remain intact.

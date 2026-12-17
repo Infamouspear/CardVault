@@ -5,6 +5,7 @@ import '../models/game_record.dart';
 import 'components.dart';
 import 'theme.dart';
 import 'tracker_components.dart';
+import 'vcard_edition_selector.dart';
 
 /// The same panel layout, counters, price/date inputs and footer as MTG.
 class VcardBoosterForm extends StatefulWidget {
@@ -167,7 +168,8 @@ class _VcardBoosterFormState extends State<VcardBoosterForm> {
               r.kind == 'box' &&
               r.game == 'vcard' &&
               r.set == set &&
-              r.edition == edition.text.trim(),
+              (edition.text.trim().isEmpty ||
+                  vcardEditionKey(r.edition) == vcardEditionKey(edition.text)),
         )
         .toList();
     final total = counters.values.fold<int>(
@@ -206,13 +208,15 @@ class _VcardBoosterFormState extends State<VcardBoosterForm> {
               child: const Text('Custom / future set'),
             ),
           ),
-          TextFormField(
-            controller: edition,
-            enabled: !busy,
-            decoration: const InputDecoration(
-              labelText: 'Edition (as printed, optional)',
-            ),
-            onChanged: (_) => setState(() => boxId = null),
+          VcardEditionSelector(
+            value: edition.text,
+            emptyLabel: 'Any edition / not specified',
+            onChanged: busy
+                ? null
+                : (v) => setState(() {
+                    edition.text = v;
+                    boxId = null;
+                  }),
           ),
           const SizedBox(height: 20),
           TextFormField(
@@ -233,11 +237,16 @@ class _VcardBoosterFormState extends State<VcardBoosterForm> {
           const SizedBox(height: 20),
           DropdownButtonFormField<String>(
             key: ValueKey('box$set${edition.text}$boxId'),
+            isDense: false,
+            itemHeight:
+                80 *
+                (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1, 3),
             initialValue: boxes.any((b) => b.id == boxId) ? boxId : null,
             isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Purchased box (optional)',
-              helperText: 'Match set and edition to see saved boxes.',
+              helperText: 'Filtered by set and selected edition. Choosing a box fills its edition.',
+              helperMaxLines: 3,
             ),
             items: [
               const DropdownMenuItem<String>(
@@ -247,15 +256,47 @@ class _VcardBoosterFormState extends State<VcardBoosterForm> {
               ...boxes.map(
                 (b) => DropdownMenuItem(
                   value: b.id,
-                  child: Text(
-                    '${b.date} • ${b.packs} packs • ${b.notes.isEmpty ? b.id.substring(0, b.id.length < 8 ? b.id.length : 8) : b.notes}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  child: Tooltip(
+                    message: purchasedBoxLabel(b, widget.records),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          b.set,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          '${vcardEditionKey(b.edition).isEmpty ? 'Edition not specified' : vcardEditionKey(b.edition)} • ${(b.packs - GameStats(widget.records).opened(b)).clamp(0, b.packs)}/${b.packs} packs left',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          'Purchased ${b.date}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: VaultColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ],
-            onChanged: busy ? null : (v) => setState(() => boxId = v),
+            onChanged: busy
+                ? null
+                : (v) => setState(() {
+                    boxId = v;
+                    if (v != null) {
+                      edition.text = boxes
+                          .singleWhere((b) => b.id == v)
+                          .edition;
+                    }
+                  }),
           ),
           const SizedBox(height: 20),
           CheckboxListTile(

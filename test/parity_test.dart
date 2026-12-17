@@ -9,6 +9,7 @@ import 'package:cardvault/data/game_repository.dart';
 import 'package:cardvault/main.dart';
 import 'package:cardvault/models/game_record.dart';
 import 'package:cardvault/ui/vcard_booster_form.dart';
+import 'package:cardvault/ui/vcard_edition_selector.dart';
 import 'package:cardvault/ui/tracker_components.dart';
 import 'package:cardvault/ui/vault_shell.dart';
 import 'package:cardvault/ui/theme.dart';
@@ -92,10 +93,10 @@ void main() {
           ),
         ),
       );
-      await t.enterText(
-        find.widgetWithText(TextFormField, 'Edition (as printed, optional)'),
-        'First Edition',
-      );
+      t
+          .widget<VcardEditionSelector>(find.byType(VcardEditionSelector))
+          .onChanged!('First Edition');
+      await t.pump();
       await t.enterText(
         find.widgetWithText(TextFormField, 'Booster type'),
         'Special Booster',
@@ -136,10 +137,10 @@ void main() {
       await t.pumpAndSettle();
       expect(completed, 0);
       expect(counter(t, 'Paradox').controller.text, '0');
-      final edition = t.widget<TextFormField>(
-        find.widgetWithText(TextFormField, 'Edition (as printed, optional)'),
+      final edition = t.widget<VcardEditionSelector>(
+        find.byType(VcardEditionSelector),
       );
-      expect(edition.controller!.text, 'First Edition');
+      expect(edition.value, 'First Edition');
       expect(
         t
             .widget<TextFormField>(

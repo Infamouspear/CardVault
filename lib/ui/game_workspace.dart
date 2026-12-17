@@ -13,6 +13,7 @@ import 'dashboard.dart';
 import 'vault_shell.dart';
 import 'tracker_components.dart';
 import 'vcard_booster_form.dart';
+import 'vcard_edition_selector.dart';
 
 class GameWorkspace extends StatefulWidget {
   final GameRepository repository;
@@ -878,12 +879,14 @@ class _GameRecordFormState extends State<GameRecordForm> {
                           },
                     child: const Text('Custom / future set'),
                   ),
-                  TextFormField(
-                    controller: fields['edition'],
-                    decoration: const InputDecoration(
-                      labelText: 'Edition (as printed, optional)',
-                    ),
-                    onChanged: (_) => setState(() => link = null),
+                  VcardEditionSelector(
+                    value: value('edition'),
+                    onChanged: busy
+                        ? null
+                        : (v) => setState(() {
+                            fields['edition']!.text = v;
+                            link = null;
+                          }),
                   ),
                   const SizedBox(height: 16),
                   field(

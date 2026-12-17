@@ -1,3 +1,7 @@
+# 0.2.3 — Purchased box selection
+
+Add First Edition/Limited Edition choices and matching box filters. Replace internal-ID labels with readable box details and remaining packs. Selecting a box copies its saved edition and preserves purchase accounting. See [release notes](releases/v0.2.3.md).
+
 # 0.2.2 — Local vCard catalogs and simulator importer
 
 See [release notes](releases/v0.2.2.md). Add a local-only Tabletop Simulator importer and searchable identity gallery, provenance and conflict reporting, physical catalog CSV/JSON preview, explicit manual matching, personal notes and portable local artwork. Schema 6 / backup format 5 preserve prior collection and purchase data. Official scraping and automatic artwork downloads remain disabled; no proprietary source catalog is bundled.

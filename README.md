@@ -1,6 +1,8 @@
 # CardVault — MTG & vCard Collector
 
-CardVault 0.2.3 is an offline Flutter booster and individual-card tracker for Windows and Android, using The Collector theme. Booster totals, card ownership and purchase spending are independent.
+CardVault 0.2.4 is an offline Flutter booster and individual-card tracker for Windows and Android, using The Collector theme. Booster totals, card ownership and purchase spending are independent.
+
+**Card inspection:** Choose **vCard → Collection → Search cards / Add from catalog**, then **Cache local artwork** to import permitted TTS sheets. Open a card, select a verified or observed physical edition/finish, adjust quantity and save. See [inspection and metadata guide](docs/card-inspection.md). Schema 7 and backup format 6 add cached artwork and source-verified details while preserving existing records.
 
 vCard box and booster forms offer **First Edition** and **Limited Edition** choices. The purchased-box selector filters by set and selected edition, shows readable details and remaining packs, and copies the box's saved edition when selected. Leave the edition unspecified to browse all boxes in that set.
 

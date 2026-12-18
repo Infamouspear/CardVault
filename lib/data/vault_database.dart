@@ -11,7 +11,7 @@ import 'vcard_catalog_store.dart';
 
 /// Sequential schema versions preserve booster IDs for future card relations.
 class VaultDatabase {
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
   final Database database;
   VaultDatabase._(this.database);
 
@@ -156,6 +156,13 @@ class VaultDatabase {
     }
     if (from < 6 && to >= 6) {
       await createVcardCatalogSchema(db);
+    }
+    if (from < 7 && to >= 7) {
+      for (final table in ['card_inspection_metadata', 'card_artwork_cache']) {
+        await db.execute(
+          'CREATE TABLE $table(id TEXT PRIMARY KEY NOT NULL,data TEXT NOT NULL)',
+        );
+      }
     }
   }
 

@@ -6,6 +6,7 @@ import '../models/booster_entry.dart';
 import '../models/game_record.dart';
 import '../models/collection_card.dart';
 import '../models/vcard_catalog.dart';
+import '../models/card_inspection.dart';
 import 'vault_database.dart';
 import 'collection_csv.dart';
 import 'vcard_catalog_store.dart';
@@ -249,70 +250,22 @@ class CollectionRepository {
     String? notes,
     String? acquisition,
   }) async {
-    if ((notes?.length ?? 0) > 8000 || (acquisition?.length ?? 0) > 2000) {
-      throw const FormatException('Notes or acquisition details are too long.');
-    }
-    if (target < 0 || target > 10000000000) {
-      throw const FormatException(
-        'Quantity must be between 0 and 10,000,000,000.',
-      );
-    }
+    await vault.database.transaction(
+      (tx) => writeCollectionQuantity(
+        tx,
+        card,
+        target,
+        openingId: openingId,
+        notes: notes,
+        acquisition: acquisition,
+      ),
+    );
+  }
+
+  Future<void> quantities(Map<CollectionCard, int> changes) async {
     await vault.database.transaction((tx) async {
-      card.validate();
-      final existing = await tx.rawQuery(
-        'SELECT v.printing_id,v.finish,p.identity_id,p.game,p.set_id FROM card_variants v JOIN card_printings p ON p.id=v.printing_id WHERE v.id=?',
-        [card.variantId],
-      );
-      if (existing.isEmpty) {
-        await putCollectionCard(tx, card);
-      } else if (existing.single['game'] != card.game ||
-          existing.single['printing_id'] != card.printingId ||
-          existing.single['identity_id'] != card.identityId ||
-          existing.single['set_id'] != card.setId ||
-          existing.single['finish'] != card.finish) {
-        throw const FormatException('Ownership variant identity mismatch.');
-      }
-      if (openingId != null) {
-        await validateOpening(tx, card.game, openingId);
-      }
-      if (notes != null && acquisition != null) {
-        await tx.insert('card_user_details', {
-          'id': card.variantId,
-          'data': jsonEncode({'notes': notes, 'acquisition': acquisition}),
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-      final rows = await tx.query(
-        'card_ownership',
-        where: 'variant_id = ?',
-        whereArgs: [card.variantId],
-        orderBy: 'id',
-      );
-      final total = rows.fold<int>(0, (s, r) => s + (r['quantity'] as int));
-      if (target - total > 100000) {
-        throw const FormatException(
-          'Add at most 100,000 new copies at a time.',
-        );
-      }
-      if (target > total) {
-        await tx.insert('card_ownership', {
-          'id': newEntryId(),
-          'variant_id': card.variantId,
-          'quantity': target - total,
-          'opening_id': openingId,
-        });
-      } else {
-        var remove = total - target;
-        for (final row in rows.reversed) {
-          final q = row['quantity'] as int;
-          final take = remove.clamp(0, q);
-          await tx.update(
-            'card_ownership',
-            {'quantity': q - take},
-            where: 'id = ?',
-            whereArgs: [row['id']],
-          );
-          remove -= take;
-        }
+      for (final e in changes.entries) {
+        await writeCollectionQuantity(tx, e.key, e.value);
       }
     });
   }
@@ -448,6 +401,7 @@ void validateCollectionSnapshot(
     }
   }
   validateVcardCatalogTables(tables);
+  validateInspectionTables(tables);
   final ids = {for (final r in tables['card_identities']!) r['id']: r};
   final prints = {for (final r in tables['card_printings']!) r['id']: r};
   final variants = {for (final r in tables['card_variants']!) r['id']: r};
@@ -515,6 +469,78 @@ void validateCollectionSnapshot(
               prints[variants[id]?['printing_id']]?['set_id'] != row['set_id'],
         )) {
       throw const FormatException('Invalid checklist.');
+    }
+  }
+}
+
+Future<void> writeCollectionQuantity(
+  DatabaseExecutor tx,
+  CollectionCard card,
+  int target, {
+  String? openingId,
+  String? notes,
+  String? acquisition,
+}) async {
+  if ((notes?.length ?? 0) > 8000 || (acquisition?.length ?? 0) > 2000) {
+    throw const FormatException('Notes or acquisition details are too long.');
+  }
+  if (target < 0 || target > 10000000000) {
+    throw const FormatException(
+      'Quantity must be between 0 and 10,000,000,000.',
+    );
+  }
+  card.validate();
+  final existing = await tx.rawQuery(
+    'SELECT v.printing_id,v.finish,p.identity_id,p.game,p.set_id FROM card_variants v JOIN card_printings p ON p.id=v.printing_id WHERE v.id=?',
+    [card.variantId],
+  );
+  if (existing.isEmpty) {
+    await putCollectionCard(tx, card);
+  } else if (existing.single['game'] != card.game ||
+      existing.single['printing_id'] != card.printingId ||
+      existing.single['identity_id'] != card.identityId ||
+      existing.single['set_id'] != card.setId ||
+      existing.single['finish'] != card.finish) {
+    throw const FormatException('Ownership variant identity mismatch.');
+  }
+  if (openingId != null) {
+    await validateOpening(tx, card.game, openingId);
+  }
+  if (notes != null && acquisition != null) {
+    await tx.insert('card_user_details', {
+      'id': card.variantId,
+      'data': jsonEncode({'notes': notes, 'acquisition': acquisition}),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+  final rows = await tx.query(
+    'card_ownership',
+    where: 'variant_id = ?',
+    whereArgs: [card.variantId],
+    orderBy: 'id',
+  );
+  final total = rows.fold<int>(0, (s, r) => s + (r['quantity'] as int));
+  if (target - total > 100000) {
+    throw const FormatException('Add at most 100,000 new copies at a time.');
+  }
+  if (target > total) {
+    await tx.insert('card_ownership', {
+      'id': newEntryId(),
+      'variant_id': card.variantId,
+      'quantity': target - total,
+      'opening_id': openingId,
+    });
+  } else {
+    var remove = total - target;
+    for (final row in rows.reversed) {
+      final q = row['quantity'] as int;
+      final take = remove.clamp(0, q);
+      await tx.update(
+        'card_ownership',
+        {'quantity': q - take},
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+      remove -= take;
     }
   }
 }

@@ -15,6 +15,9 @@ import '../data/card_catalog.dart';
 import '../data/vcard_catalog_store.dart';
 import '../models/vcard_catalog.dart';
 import 'vcard_catalog_manager.dart';
+import 'card_inspection.dart';
+import '../models/card_inspection.dart';
+import '../data/card_inspection_repository.dart';
 import 'tts_catalog_gallery.dart';
 import '../data/tts_catalog_store.dart';
 import 'components.dart';
@@ -45,6 +48,8 @@ class CollectionGallery extends StatefulWidget {
 
 class _CollectionGalleryState extends State<CollectionGallery> {
   List<CollectionCard> cards = [];
+  late final inspection = CardInspectionRepository(widget.repository);
+  List<List<CollectionCard>> visibleGroups = [];
   List<Map<String, Object?>> checklists = [], openings = [];
   late final CardCatalogProvider provider =
       widget.provider ??
@@ -71,8 +76,14 @@ class _CollectionGalleryState extends State<CollectionGallery> {
   @override
   void initState() {
     super.initState();
-    images.localLoader = (id) =>
-        localCardImage(widget.repository.vault.database, id);
+    images.localLoader = (id) async {
+      final card = cards.where((c) => c.printingId == id).firstOrNull;
+      if (card != null) {
+        final bytes = await inspection.image(artworkGroup(card));
+        if (bytes != null) return bytes;
+      }
+      return localCardImage(widget.repository.vault.database, id);
+    };
     if (widget.active) reload();
   }
 
@@ -96,6 +107,7 @@ class _CollectionGalleryState extends State<CollectionGallery> {
           checklists = lists;
           openings = links;
           images.localImages.clear();
+          inspection.clearImages();
           if (set.isNotEmpty &&
               !data.any((c) => c.setId == set) &&
               !vcardSetNames.any((s) => vcardSetId(s) == set)) {
@@ -261,6 +273,29 @@ class _CollectionGalleryState extends State<CollectionGallery> {
   Future<void> detail(CollectionCard card, {bool adding = false}) async {
     final all = await widget.repository.load(widget.game);
     if (!mounted) return;
+    if (widget.game == 'vcard') {
+      final items = await inspection.items(cards: all);
+      final ids = visibleGroups.map((g) => artworkGroup(g.first)).toList();
+      final filtered = ids
+          .map((id) => items.where((i) => i.id == id).firstOrNull)
+          .whereType<InspectionItem>()
+          .toList();
+      final selected = artworkGroup(card);
+      final index = filtered.indexWhere((i) => i.id == selected);
+      if (index >= 0 && mounted) {
+        await showDialog<bool>(
+          context: context,
+          builder: (_) => CardInspection(
+            items: filtered,
+            initialIndex: index,
+            repository: inspection,
+          ),
+        );
+      }
+      await reload();
+      widget.onChanged?.call();
+      return;
+    }
     final variants = all.where((c) => c.identityId == card.identityId).toList();
     if (!variants.any((c) => c.variantId == card.variantId)) variants.add(card);
     await showDialog<void>(
@@ -342,7 +377,9 @@ class _CollectionGalleryState extends State<CollectionGallery> {
               (!c.creatorVerified || c.creatorId != creatorFilter)) {
         continue;
       }
-      final key = view == 'Base Set'
+      final key = widget.game == 'vcard'
+          ? artworkGroup(c)
+          : view == 'Base Set'
           ? '${c.identityId}|${c.edition}'
           : c.variantId;
       groups.putIfAbsent(key, () => []).add(c);
@@ -365,6 +402,7 @@ class _CollectionGalleryState extends State<CollectionGallery> {
     tiles.sort(
       (a, b) => compareCollectorNumbers(a.first.number, b.first.number),
     );
+    visibleGroups = tiles;
     final pageCount = (tiles.length / 36).ceil();
     final currentPage = page.clamp(0, pageCount == 0 ? 0 : pageCount - 1);
     return Column(
@@ -390,7 +428,7 @@ class _CollectionGalleryState extends State<CollectionGallery> {
               child: const Text('Import CSV'),
             ),
             if (widget.game == 'vcard')
-              OutlinedButton(
+              FilledButton(
                 onPressed: busy
                     ? null
                     : () => run(() async {
@@ -403,7 +441,7 @@ class _CollectionGalleryState extends State<CollectionGallery> {
                           ),
                         );
                       }),
-                child: const Text('Simulator catalog'),
+                child: const Text('Search cards / Add from catalog'),
               ),
             if (widget.game == 'vcard')
               OutlinedButton(
@@ -494,7 +532,11 @@ class _CollectionGalleryState extends State<CollectionGallery> {
               'Missing',
               'Duplicate',
             ], (v) => ownership = v),
-            select('View', view, ['Base Set', 'All Variants'], (v) => view = v),
+            if (widget.game == 'mtg')
+              select('View', view, [
+                'Base Set',
+                'All Variants',
+              ], (v) => view = v),
             if (widget.game == 'vcard') ...[
               select(
                 'Classification',
@@ -569,8 +611,10 @@ class _CollectionGalleryState extends State<CollectionGallery> {
                       ? 'Master completion unavailable.'
                       : 'Master printing/finish variants: ${completion.ownedVariants}/${completion.variants} • ${(100 * completion.ownedVariants / completion.variants).toStringAsFixed(1)}%',
                 ),
-                const Text(
-                  'Base counts one identity per edition, using any eligible printing. Filters for text/ownership do not change completion denominators.',
+                Text(
+                  widget.game == 'vcard'
+                      ? 'Base counts each eligible identity once across editions. Text and ownership filters do not change completion.'
+                      : 'Base counts one identity per edition, using any eligible printing. Filters for text/ownership do not change completion denominators.',
                 ),
               ],
               Wrap(

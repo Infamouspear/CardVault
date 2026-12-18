@@ -21,7 +21,7 @@ Future<void> verifyMigration(String path) async {
     factory: databaseFactoryFfi,
   );
   try {
-    expect(await next.database.getVersion(), 6);
+    expect(await next.database.getVersion(), 7);
     for (final t in names) {
       expect(
         await next.database.query(t, orderBy: 'id'),

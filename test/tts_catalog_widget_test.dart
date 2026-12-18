@@ -54,12 +54,9 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Alana QA'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('Simulator CardID 1233'), findsOneWidget);
-        expect(
-          find.textContaining('Physical collector number'),
-          findsOneWidget,
-        );
-        expect(find.textContaining('Column 3, row 3'), findsOneWidget);
+        expect(find.text('ALANA QA'), findsOneWidget);
+        expect(find.text('Record observed edition / finish'), findsOneWidget);
+        expect(find.text('EDITION'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },

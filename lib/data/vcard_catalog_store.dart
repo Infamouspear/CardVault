@@ -424,10 +424,7 @@ class VcardCatalogStore {
           'Resolve unknown editions and finishes before verifying.',
         );
       }
-      final bases = cards
-          .map((c) => jsonEncode([c.identityId, c.edition]))
-          .toSet()
-          .length;
+      final bases = cards.map((c) => c.identityId).toSet().length;
       if (bases != expectedBases || cards.length != expectedVariants) {
         throw const FormatException(
           'Expected counts do not match this checklist. Coverage remains unverified.',

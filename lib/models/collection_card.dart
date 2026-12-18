@@ -19,6 +19,8 @@ const collectionTables = [
   'card_local_images',
   'vcard_simulator_cards',
   'vcard_simulator_imports',
+  'card_inspection_metadata',
+  'card_artwork_cache',
 ];
 
 class CollectionCard {
@@ -46,6 +48,7 @@ class CollectionCard {
       designation,
       userNotes,
       acquisition;
+  final String catalogId;
   final List<String> images, faces, treatments;
   final bool promo,
       token,
@@ -91,6 +94,7 @@ class CollectionCard {
     this.creatorVerified = false,
     this.alternateArt = false,
     this.specialEdition = false,
+    this.catalogId = '',
   });
   Map<String, dynamic> metadata() => {
     'set_name': setName,
@@ -119,6 +123,7 @@ class CollectionCard {
     'designation': designation,
     'alternate_art': alternateArt,
     'special_edition': specialEdition,
+    'catalog_id': catalogId,
   };
   factory CollectionCard.joined(Map<String, Object?> row) {
     final m = jsonDecode(row['data'] as String) as Map<String, dynamic>;
@@ -159,6 +164,7 @@ class CollectionCard {
       specialEdition: m['special_edition'] as bool? ?? false,
       userNotes: personal['notes'] as String? ?? '',
       acquisition: personal['acquisition'] as String? ?? '',
+      catalogId: m['catalog_id'] as String? ?? '',
     );
   }
   void validate() {
@@ -208,6 +214,7 @@ class CollectionCard {
         designation.length > 500 ||
         cardType.length > 200 ||
         creatorId.length > 1000 ||
+        catalogId.length > 1000 ||
         userNotes.length > 8000 ||
         acquisition.length > 2000) {
       throw const FormatException('Oversized card metadata.');
@@ -296,7 +303,9 @@ class Completion {
     CompletionRules rules,
   ) {
     final eligible = cards.where(rules.eligible).toList();
-    String base(CollectionCard c) => jsonEncode([c.identityId, c.edition]);
+    String base(CollectionCard c) => jsonEncode(
+      c.game == 'vcard' ? [c.identityId] : [c.identityId, c.edition],
+    );
     return Completion(
       eligible.map(base).toSet().length,
       eligible.where((c) => c.quantity > 0).map(base).toSet().length,

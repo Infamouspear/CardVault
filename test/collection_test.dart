@@ -285,7 +285,7 @@ void main() {
     expect(cards.map((c) => c.edition).toSet(), {'First Edition', 'Unlimited'});
     expect(await repo.checklists('vcard'), isEmpty);
     final completion = Completion.calculate(cards, const CompletionRules());
-    expect(completion.bases, 2);
+    expect(completion.bases, 1);
     final before = await db.database.query('card_ownership');
     await expectLater(
       repo.importCsv([

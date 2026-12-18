@@ -56,7 +56,7 @@ class VaultBackup {
       utf8.encode(
         jsonEncode({
           'format': format,
-          'backup_version': 5,
+          'backup_version': 6,
           'schema_version': VaultDatabase.schemaVersion,
           'created_at': DateTime.now().toUtc().toIso8601String(),
           'entries': entries,
@@ -93,7 +93,7 @@ class VaultBackup {
           json['format'] != format ||
           json['backup_version'] is! int ||
           json['backup_version'] < 1 ||
-          json['backup_version'] > 5 ||
+          json['backup_version'] > 6 ||
           json['schema_version'] is! int ||
           json['schema_version'] < 1 ||
           json['schema_version'] > VaultDatabase.schemaVersion ||
@@ -171,7 +171,14 @@ class VaultBackup {
       }
       for (final table in collectionTables) {
         if (json['schema_version'] >=
-                (vcardCatalogTables.contains(table) ? 6 : 5) &&
+                ([
+                      'card_inspection_metadata',
+                      'card_artwork_cache',
+                    ].contains(table)
+                    ? 7
+                    : vcardCatalogTables.contains(table)
+                    ? 6
+                    : 5) &&
             !(json['collection'] as Map).containsKey(table)) {
           throw const FormatException('Missing collection table.');
         }

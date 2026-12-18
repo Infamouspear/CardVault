@@ -7,6 +7,11 @@ import 'package:flutter/material.dart';
 import '../data/tts_catalog_store.dart';
 import '../models/tts_catalog.dart';
 import 'theme.dart';
+import '../models/card_inspection.dart';
+import '../data/collection_repository.dart';
+import '../data/card_inspection_repository.dart';
+import '../data/tts_artwork_cache.dart';
+import 'card_inspection.dart';
 
 class TtsCatalogGallery extends StatefulWidget {
   final TtsCatalogStore store;
@@ -17,7 +22,12 @@ class TtsCatalogGallery extends StatefulWidget {
 
 class _TtsCatalogGalleryState extends State<TtsCatalogGallery> {
   List<Map<String, dynamic>> cards = [];
-  String query = '', set = '', classification = '', level = '';
+  String query = '', set = '', classification = '', level = '', ownership = '';
+  List<InspectionItem> entries = [];
+  late final inspection = CardInspectionRepository(
+    CollectionRepository(widget.store.vault),
+  );
+  String artworkStatus = '';
   String? error;
   bool busy = false;
   int page = 0;
@@ -30,7 +40,13 @@ class _TtsCatalogGalleryState extends State<TtsCatalogGallery> {
 
   Future<void> load() async {
     final data = await widget.store.load();
-    if (mounted) setState(() => cards = data);
+    final views = await inspection.items(simulator: data);
+    if (mounted) {
+      setState(() {
+        cards = data;
+        entries = views;
+      });
+    }
   }
 
   Future<void> run(Future<void> Function() fn) async {
@@ -99,83 +115,115 @@ class _TtsCatalogGalleryState extends State<TtsCatalogGallery> {
       }),
     ),
   );
-  Future<void> detail(Map<String, dynamic> c) async {
-    await showDialog<void>(
+  Future<void> detail(
+    InspectionItem item,
+    List<InspectionItem> filtered,
+  ) async {
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => CardInspection(
+        items: filtered,
+        initialIndex: filtered.indexOf(item),
+        repository: inspection,
+      ),
+    );
+    await load();
+  }
+
+  Future<void> artwork() async {
+    final home = Platform.environment['USERPROFILE'];
+    final candidate = home == null
+        ? null
+        : '$home/Documents/My Games/Tabletop Simulator/Mods/Images';
+    final folder = await FilePicker.platform.getDirectoryPath(
+      dialogTitle: 'Choose permitted local TTS image sheets',
+      initialDirectory: candidate != null && await Directory(candidate).exists()
+          ? candidate
+          : null,
+    );
+    if (folder == null) return;
+    final result = await TtsArtworkCache(widget.store.vault).importDirectory(
+      Directory(folder),
+      cards,
+      progress: (done, total) {
+        if (mounted && done % 10 == 0) {
+          setState(
+            () => artworkStatus = 'Caching local artwork: $done / $total',
+          );
+        }
+      },
+    );
+    inspection.clearImages();
+    if (mounted) setState(() => artworkStatus = result.toString());
+  }
+
+  Future<void> importDetails() async {
+    final pick = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+      withData: true,
+    );
+    if (pick == null) return;
+    final f = pick.files.single;
+    if (f.size > 5 * 1024 * 1024) {
+      throw const FormatException('Metadata file exceeds 5 MB.');
+    }
+    final d = jsonDecode(
+      utf8.decode(f.bytes ?? await File(f.path!).readAsBytes()),
+    );
+    if (d is! Map ||
+        d['format'] != 'cardvault-vcard-details' ||
+        d['version'] != 1 ||
+        d['records'] is! List) {
+      throw const FormatException(
+        'Use a cardvault-vcard-details version 1 export.',
+      );
+    }
+    final rows = List<Map<String, dynamic>>.from(
+      (d['records'] as List).map((r) => Map<String, dynamic>.from(r as Map)),
+    );
+    if (!mounted) return;
+    final apply = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text((c['names'] as List).join(' / '), style: displayStyle(24)),
-        content: SizedBox(
-          width: 560,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Simulator CardID ${c['card_id']}\nIdentity: ${c['identity_status']}\nSet claims: ${(c['set_claims'] as List).join(' / ')}\nPL: ${(c['power_levels'] as List).join(' / ')}\nClassifications: ${(c['classifications'] as List).join(', ')}',
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Physical collector number, creator identity, edition and finish are unverified. Simulator copies are not owned physical cards. No definitive master completion is calculated.',
-                ),
-                for (final conflict in c['conflicts'] as List)
-                  Text(
-                    '$conflict',
-                    style: const TextStyle(color: VaultColors.error),
-                  ),
-                for (final m in c['sheet_mappings'] as List)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: SelectableText(
-                      'Sheet ${m['sheet_id']} • slot ${m['index']}\n${m['columns']} columns × ${m['rows']} rows\nColumn ${m['column']}, row ${m['row']} (zero-based)\n${m['status']}\n${m['face_url']}',
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Artwork is not downloaded. Grid coordinates identify a possible crop; visual verification and asset-use permission are still required.',
-                ),
-                Text(
-                  'Source occurrences: ${c['instances']} (deduplicated)\n${(c['nicknames'] as List).join('\n')}',
-                ),
-                const SizedBox(height: 12),
-                SelectableText(
-                  const JsonEncoder.withIndent('  ').convert(c['provenance']),
-                ),
-              ],
-            ),
-          ),
+        title: const Text('Import verified card details?'),
+        content: Text(
+          '${rows.length} detail records will be checked against this catalog. Source references are required for verified metadata. Existing verified details cannot be replaced with unverified data. Ownership is preserved.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Validate and import'),
           ),
         ],
       ),
     );
+    if (apply == true) {
+      await inspection.importMetadata(rows, entries.map((e) => e.id).toSet());
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final matches =
-        cards.where((c) {
-          final searchable = jsonEncode([
-            c['names'],
-            c['nicknames'],
-            c['classifications'],
-            c['card_id'],
-            c['power_levels'],
-            c['set_claims'],
-          ]).toLowerCase();
-          return searchable.contains(query.toLowerCase()) &&
-              (set.isEmpty || (c['set_claims'] as List).contains(set)) &&
-              (classification.isEmpty ||
-                  (c['classifications'] as List).contains(classification)) &&
-              (level.isEmpty ||
-                  (c['power_levels'] as List).map((v) => '$v').contains(level));
-        }).toList()..sort(
-          (a, b) => (a['card_id'] as int).compareTo(b['card_id'] as int),
-        );
+    final matches = entries.where((c) {
+      final text =
+          '${c.name} ${c.setName} ${c.classification} ${c.pl} ${c.simulator?['card_id']}'
+              .toLowerCase();
+      return text.contains(query.toLowerCase()) &&
+          (set.isEmpty || c.setName == set) &&
+          (classification.isEmpty ||
+              c.classification.contains(classification)) &&
+          (level.isEmpty || c.pl.split('/').contains(level)) &&
+          (ownership.isEmpty ||
+              ownership == 'Owned' && c.quantity > 0 ||
+              ownership == 'Missing' && c.quantity == 0 ||
+              ownership == 'Duplicate' &&
+                  c.variants.any((v) => v.quantity > 1));
+    }).toList()..sort((a, b) => a.name.compareTo(b.name));
     final pages = (matches.length / 36).ceil();
     final current = page.clamp(0, pages == 0 ? 0 : pages - 1);
     return Scaffold(
@@ -185,7 +233,7 @@ class _TtsCatalogGalleryState extends State<TtsCatalogGallery> {
         padding: const EdgeInsets.all(20),
         children: [
           const Text(
-            'Local source identities only. Verified means checked against this imported file, not authenticated physical printings or a complete set. Ownership and spending remain separate.',
+            'Search your local catalog, inspect artwork, and record exact physical versions. Simulator metadata does not establish edition or finish availability. Ownership stays independent of booster totals and spending.',
           ),
           const SizedBox(height: 12),
           Align(
@@ -195,6 +243,22 @@ class _TtsCatalogGalleryState extends State<TtsCatalogGallery> {
               child: const Text('Import local TTS JSON'),
             ),
           ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              OutlinedButton(
+                onPressed: busy ? null : () => run(artwork),
+                child: const Text('Cache local artwork'),
+              ),
+              OutlinedButton(
+                onPressed: busy ? null : () => run(importDetails),
+                child: const Text('Import authorized card details'),
+              ),
+            ],
+          ),
+          if (artworkStatus.isNotEmpty) Text(artworkStatus),
           if (busy) const LinearProgressIndicator(),
           if (error != null)
             Text(error!, style: const TextStyle(color: VaultColors.error)),
@@ -241,7 +305,7 @@ class _TtsCatalogGalleryState extends State<TtsCatalogGallery> {
               filter(
                 'Set claim',
                 set,
-                cards.expand((c) => List<String>.from(c['set_claims'] as List)),
+                entries.map((c) => c.setName),
                 (v) => set = v,
               ),
               filter(
@@ -262,9 +326,14 @@ class _TtsCatalogGalleryState extends State<TtsCatalogGallery> {
               ),
             ],
           ),
+          filter('Ownership', ownership, [
+            'Owned',
+            'Missing',
+            'Duplicate',
+          ], (v) => ownership = v),
           const SizedBox(height: 16),
           Text(
-            '${matches.length} source identities • physical variants unverified',
+            '${matches.length} source identities / artwork entries • physical checklist remains provisional unless verified',
           ),
           const SizedBox(height: 12),
           LayoutBuilder(
@@ -280,45 +349,32 @@ class _TtsCatalogGalleryState extends State<TtsCatalogGallery> {
                       width: width,
                       child: Card(
                         child: InkWell(
-                          onTap: () => detail(c),
+                          onTap: () => detail(c, matches),
                           child: Padding(
                             padding: const EdgeInsets.all(12),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const AspectRatio(
-                                  aspectRatio: .716,
-                                  child: ColoredBox(
-                                    color: VaultColors.sidebar,
-                                    child: Center(
-                                      child: Icon(
-                                        Icons.style_outlined,
-                                        size: 48,
-                                        color: VaultColors.muted,
-                                      ),
-                                    ),
+                                InspectionArtwork(
+                                  item: c,
+                                  repository: inspection,
+                                  missing: c.quantity == 0,
+                                ),
+                                Text(c.name, style: displayStyle(23)),
+                                Text(c.setName),
+                                Text(
+                                  '${c.classification} • PL ${c.pl.isEmpty ? 'not verified' : c.pl}',
+                                ),
+                                Text('${c.quantity} copies owned'),
+                                Text(
+                                  c.complete
+                                      ? '${c.verifiedOwned} / ${c.verifiedIds.length} variants owned'
+                                      : 'Physical availability unverified',
+                                  style: const TextStyle(
+                                    color: VaultColors.muted,
+                                    fontSize: 12,
                                   ),
                                 ),
-                                Text(
-                                  (c['names'] as List).join(' / '),
-                                  style: displayStyle(23),
-                                ),
-                                Text(
-                                  'TTS #${c['card_id']} • PL ${(c['power_levels'] as List).join('/')}',
-                                ),
-                                Text((c['classifications'] as List).join(', ')),
-                                Text((c['set_claims'] as List).join(' / ')),
-                                Text(
-                                  (c['conflicts'] as List).isEmpty
-                                      ? 'Source identity checked'
-                                      : 'Source conflict • review',
-                                  style: TextStyle(
-                                    color: (c['conflicts'] as List).isEmpty
-                                        ? VaultColors.muted
-                                        : VaultColors.error,
-                                  ),
-                                ),
-                                const Text('Physical edition / finish unknown'),
                               ],
                             ),
                           ),

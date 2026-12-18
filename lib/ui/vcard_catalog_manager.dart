@@ -232,7 +232,7 @@ class _VcardCatalogManagerState extends State<VcardCatalogManager> {
                   controller: base,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'Expected identities per edition',
+                    labelText: 'Expected unique card identities',
                   ),
                 ),
                 TextField(

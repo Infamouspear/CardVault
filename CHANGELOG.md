@@ -1,3 +1,7 @@
+# 0.2.4 — Card inspection and variant ownership
+
+Add the Collector inspection viewer, direct ownership from imported vCard identities, independent edition/finish quantities, filtered previous/next navigation, and local TTS artwork cropping. Add source-verified metadata imports, provisional completion and schema-7/backup-6 preservation. See [details](docs/card-inspection.md).
+
 # 0.2.3 — Purchased box selection
 
 Add First Edition/Limited Edition choices and matching box filters. Replace internal-ID labels with readable box details and remaining packs. Selecting a box copies its saved edition and preserves purchase accounting. See [release notes](releases/v0.2.3.md).
